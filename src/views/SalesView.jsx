@@ -143,6 +143,12 @@ export default function SalesView({ owner = null, canVoid = false }) {
               </td>
               <td className="td-right">
                 <button className="btn-ghost btn-sm" onClick={() => setDetailId(s.id)}>👁️ Ver</button>
+                {s.status === 'completada' && (
+                  <button className="btn-ghost btn-sm" onClick={() => setPrintSale(s)} title="Imprimir factura">🖨️ Imprimir</button>
+                )}
+                {s.status === 'pendiente' && (
+                  <button className="btn-ghost btn-sm" onClick={() => setPrintSale(s)} title="Imprimir ticket pendiente">🖨️ Imprimir</button>
+                )}
                 {s.status === 'pendiente' && (
                   <button className="btn-ghost btn-sm" onClick={() => setEditPendingId(s.id)}>✏️ Editar</button>
                 )}
