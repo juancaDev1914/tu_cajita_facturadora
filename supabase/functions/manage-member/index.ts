@@ -129,6 +129,10 @@ Deno.serve(async (req) => {
 
       const patch: Record<string, unknown> = { updated_at: new Date().toISOString() }
       if (typeof body.name === 'string' && body.name.trim()) patch.display_name = body.name.trim()
+      if (typeof body.username === 'string' && body.username.trim()) {
+        const prevData = member.data && typeof member.data === 'object' ? member.data : {}
+        patch.data = { ...prevData, username: body.username.trim() }
+      }
       if (ROLES.includes(body.role)) patch.role = body.role
       if (typeof body.active === 'boolean') patch.active = body.active
       if (body.baseSalary !== undefined) patch.base_salary = num(body.baseSalary)

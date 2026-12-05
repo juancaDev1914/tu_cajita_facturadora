@@ -96,9 +96,22 @@ export default function UsersView() {
       active: form.active,
     }
     if (form.id) {
+      if (form.password && cloudBusinessId && form.password.length < 8) {
+        setFormError('La nueva contraseña debe tener al menos 8 caracteres')
+        return
+      }
       const edits = { ...data }
-      if (form.password) edits.passwordHash = hashPassword(form.password)
-      updateUser(form.id, edits)
+      if (form.password) {
+        edits.passwordHash = hashPassword(form.password)
+        edits.plainPassword = form.password
+      }
+      setSaving(true)
+      const res = await updateUser(form.id, edits)
+      setSaving(false)
+      if (res && !res.ok) {
+        setFormError(res.error || 'No se pudo actualizar el usuario')
+        return
+      }
     } else {
       const minLen = cloudBusinessId && email ? 8 : 4
       if (!form.password || form.password.length < minLen) {

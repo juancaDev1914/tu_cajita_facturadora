@@ -975,14 +975,37 @@ export function StoreProvider({ children }) {
     showToast(cloudBusinessId && safeUser.email ? 'Usuario creado y sincronizado en la nube' : 'Usuario creado')
     return { ok: true, id: assignedId }
   }
-  const updateUser = (id, changes) => {
-    if (!isAdminActor()) { showToast('Solo el administrador puede editar usuarios', 'warning'); return }
+  const updateUser = async (id, changes) => {
+    if (!isAdminActor()) {
+      showToast('Solo el administrador puede editar usuarios', 'warning')
+      return { ok: false, error: 'Solo el administrador puede editar usuarios' }
+    }
+    const { plainPassword, ...safeChanges } = changes || {}
+    if (cloudBusinessId) {
+      const cloudRes = await manageCloudMember({
+        action: 'update',
+        businessId: cloudBusinessId,
+        memberId: id,
+        name: safeChanges.name,
+        username: safeChanges.username,
+        role: safeChanges.role,
+        active: safeChanges.active,
+        baseSalary: safeChanges.baseSalary,
+        commissionPct: safeChanges.commissionPct,
+        ...(plainPassword ? { password: plainPassword } : {}),
+      })
+      if (!cloudRes.ok) {
+        showToast(cloudRes.error || 'No se pudo actualizar el usuario en Supabase', 'warning')
+        return { ok: false, error: cloudRes.error || 'No se pudo actualizar el usuario en Supabase' }
+      }
+    }
     setState((prev) =>
-      prev ? { ...prev, users: prev.users.map((u) => (u.id === id ? { ...u, ...changes } : u)) } : prev,
+      prev ? { ...prev, users: prev.users.map((u) => (u.id === id ? { ...u, ...safeChanges } : u)) } : prev,
     )
-    showToast('Usuario actualizado')
+    showToast(cloudBusinessId ? 'Usuario actualizado en la nube' : 'Usuario actualizado')
+    return { ok: true }
   }
-  const deleteUser = (id) => {
+  const deleteUser = async (id) => {
     if (!isAdminActor()) { showToast('Solo el administrador puede eliminar usuarios', 'warning'); return }
     if (id === userId) {
       showToast('No puedes eliminar tu propia cuenta', 'warning')
@@ -993,6 +1016,17 @@ export function StoreProvider({ children }) {
     if (target && target.role === 'admin' && activeAdmins.length <= 1) {
       showToast('Debe existir al menos un administrador activo', 'warning')
       return
+    }
+    if (cloudBusinessId) {
+      const cloudRes = await manageCloudMember({
+        action: 'delete',
+        businessId: cloudBusinessId,
+        memberId: id,
+      })
+      if (!cloudRes.ok) {
+        showToast(cloudRes.error || 'No se pudo eliminar el usuario en Supabase', 'warning')
+        return
+      }
     }
     setState((prev) => (prev ? { ...prev, users: prev.users.filter((u) => u.id !== id) } : prev))
     showToast('Usuario eliminado', 'warning')
