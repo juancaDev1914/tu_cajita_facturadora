@@ -18,8 +18,8 @@ function isSquared(diff) {
  */
 export default function CashView() {
   const { cash, sales, products, settings, currentUser, requireOpenCash, deleteCashSession } = useStore()
-  const session = cash?.open
-  const history = useMemo(() => cash?.history || [], [cash])
+  const session = cash?.open || null
+  const history = useMemo(() => (Array.isArray(cash?.history) ? cash.history.filter(Boolean) : []), [cash])
 
   const [showOpen, setShowOpen] = useState(false)
   const [showClose, setShowClose] = useState(false)
@@ -122,7 +122,7 @@ export default function CashView() {
               <span>🏦 Debe haber en el cajón</span>
               <strong>{formatMoney(summary.expectedCash)}</strong>
               <small className="muted">
-                Incial {formatMoney(summary.openingCash)} + efectivo {formatMoney(summary.drawerRevenue)}
+                Inicial {formatMoney(summary.openingCash)} + efectivo {formatMoney(summary.drawerRevenue)}
               </small>
             </div>
             <div className="kpi-card">
@@ -362,7 +362,7 @@ export default function CashView() {
                   const diff = Number(h.difference) || 0
                   const num = history.length - i
                   return (
-                    <tr key={h.id}>
+                    <tr key={h.id || `closing-${i}`}>
                       <td>
                         <b>#{num}</b>
                         <br />

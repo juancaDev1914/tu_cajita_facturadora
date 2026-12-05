@@ -1954,6 +1954,63 @@ button, .chip, .prod-card, .cart-item, .nav-item {
 .login-quick:hover { background: var(--border); }
 .login-quick code { background: var(--surface); padding: 2px 6px; border-radius: 4px; font-size: 11px; }
 
+/* ---------- Login: mejora de diseño ---------- */
+.login-remember {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--muted);
+  margin-bottom: 12px;
+  cursor: pointer;
+}
+.login-remember input { accent-color: var(--primary); }
+.login-divider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 14px 0;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.login-divider span { flex: 1; height: 1px; background: var(--border); }
+.login-divider span:first-child, .login-divider span:last-child { flex: 0 0 30%; }
+
+/* ---------- Registro / creación de tienda ---------- */
+.register-screen {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: radial-gradient(1200px 600px at 20% 10%, #1e3a8a 0%, #0f172a 55%, #0b1120 100%);
+}
+.register-card {
+  background: var(--surface);
+  border-radius: var(--radius);
+  padding: 24px;
+  width: 100%;
+  max-width: 420px;
+  box-shadow: var(--shadow-lg);
+}
+.register-brand { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }
+.register-brand .logo { font-size: 40px; }
+.register-brand h1 { font-size: 22px; color: var(--text); }
+.register-brand p { font-size: 12px; color: var(--muted); }
+.register-actions { display: flex; gap: 10px; margin-top: 16px; }
+.register-actions > * { flex: 1; }
+.register-footer {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+  color: var(--muted);
+  text-align: center;
+}
+.register-footer .btn-link { margin-left: 4px; font-size: 13px; }
+
 /* ---------- Impresión del ticket ---------- */
 @media print {
   body * { visibility: hidden; }
@@ -2929,3 +2986,97 @@ button, .chip, .prod-card, .cart-item, .nav-item {
 .fe-box .btn-ghost { align-self: flex-start; margin-top: 4px; }
 
 
+
+/* Pestañas internas para secciones unificadas */
+.section-tabs {
+  display: inline-flex;
+  gap: 6px;
+  padding: 4px;
+  margin-bottom: 14px;
+  background: #e2e8f0;
+  border-radius: 12px;
+  flex-wrap: wrap;
+}
+.section-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: #334155;
+  font-weight: 600;
+  font-size: 0.9rem;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+.section-tab:hover {
+  color: #0f172a;
+}
+.section-tab.active {
+  background: #ffffff;
+  color: #1d4ed8;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
+}
+
+/* ===== Mejoras UX/UI (PC + Móvil) ===== */
+.sidebar .conn-bar .btn-ghost {
+  background: rgba(255, 255, 255, 0.1);
+  color: #f8fafc;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+.sidebar .conn-bar .btn-ghost:hover {
+  background: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+}
+
+.kpi-card {
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.kpi-card:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.08);
+}
+
+.table-wrap {
+  -webkit-overflow-scrolling: touch;
+}
+
+@media (max-width: 768px) {
+  .section-tabs {
+    display: flex;
+    width: 100%;
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    scrollbar-width: none;
+  }
+  .section-tabs::-webkit-scrollbar {
+    display: none;
+  }
+  .section-tab {
+    flex: 1 0 auto;
+    justify-content: center;
+    min-height: 44px;
+    padding: 10px 14px;
+    font-size: 0.92rem;
+  }
+  .cash-head-actions {
+    width: 100%;
+    display: flex;
+    gap: 8px;
+  }
+  .cash-head-actions > button {
+    flex: 1;
+    min-height: 42px;
+  }
+  .panel-head {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .btn-primary,
+  .btn-ghost,
+  .btn-danger {
+    min-height: 42px;
+  }
+}

@@ -8,7 +8,7 @@ import { CURRENCIES, getCurrencyLabel } from '../utils/format.js'
 import { cashDrawerIdsOf } from '../utils/cash.js'
 import { PAYROLL_PERIODS, isPeriodId } from '../utils/payroll.js'
 
-export default function SettingsView() {
+export default function SettingsView({ onOpenLegal }) {
   const { settings, updateSettings, applyPreset, currentUser, users, setUserEmail } = useStore()
   const [newPay, setNewPay] = useState('')
   const [emailDraft, setEmailDraft] = useState(() => currentUser?.email || '')
@@ -259,6 +259,25 @@ export default function SettingsView() {
           Estado: {currentUser.email ? `📧 ${currentUser.email}` : '⚠️ Sin correo registrado'}
           {` · ${(users || []).filter((u) => u.email).length} cuenta(s) con correo`}
         </p>
+      </section>
+
+      <section className="card">
+        <h3>⚖️ Legal, Privacidad y Cookies (Colombia)</h3>
+        <p className="autosave-note" style={{ marginTop: 0 }}>
+          Consulta el cumplimiento de la Ley 1581 de 2012 (Habeas Data), Ley 1480 de 2011,
+          Resolución DIAN 000165 de 2023 y Política de Cookies.
+        </p>
+        <div className="setup-actions" style={{ gap: 8, flexWrap: 'wrap' }}>
+          <button type="button" className="btn-ghost btn-sm" onClick={() => onOpenLegal?.('privacidad')}>
+            🔒 Privacidad y Habeas Data
+          </button>
+          <button type="button" className="btn-ghost btn-sm" onClick={() => onOpenLegal?.('terminos')}>
+            📜 Términos y Condiciones
+          </button>
+          <button type="button" className="btn-ghost btn-sm" onClick={() => onOpenLegal?.('cookies')}>
+            🍪 Política de Cookies
+          </button>
+        </div>
       </section>
 
       <DangerZone />

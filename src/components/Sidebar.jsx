@@ -4,20 +4,16 @@ import { useStore } from '../context/StoreContext.jsx'
 import { haptic } from '../utils/haptics.js'
 
 const NAV = [
-  { id: 'pos', label: 'Caja / Facturación', icon: '🧾' },
-  { id: 'caja', label: 'Apertura y cierre', icon: '💰' },
-  { id: 'inventario', label: 'Inventario', icon: '📦' },
-  { id: 'historial', label: 'Historial de ventas', icon: '🕓' },
-  { id: 'reportes', label: 'Reportes', icon: '📊' },
-  { id: 'dashboard', label: 'Dashboard', icon: '📈' },
-  { id: 'deudas', label: 'Deudas', icon: '💳' },
-  { id: 'nomina', label: 'Nómina', icon: '👥' },
-  { id: 'usuarios', label: 'Usuarios', icon: '🔐' },
-  { id: 'configuracion', label: 'Configuración', icon: '⚙️' },
+  { id: 'pos', label: 'Caja y Facturación', icon: '🧾', matches: ['pos', 'caja'] },
+  { id: 'inventario', label: 'Inventario', icon: '📦', matches: ['inventario'] },
+  { id: 'historial', label: 'Ventas y Deudas', icon: '🕓', matches: ['historial', 'deudas'] },
+  { id: 'reportes', label: 'Reportes y Dashboard', icon: '📊', matches: ['reportes', 'dashboard'] },
+  { id: 'usuarios', label: 'Equipo y Nómina', icon: '👥', matches: ['usuarios', 'nomina'] },
+  { id: 'configuracion', label: 'Configuración', icon: '⚙️', matches: ['configuracion'] },
 ]
 
 export default function Sidebar({ view, setView, user, onLogout, allowed, isOpen, onClose }) {
-  const { isOnline, settings, exportBackup } = useStore()
+  const { isOnline, settings, exportBackup, cloudBusinessId, syncing } = useStore()
   const [installEvt, setInstallEvt] = useState(null)
 
   useEffect(() => {
@@ -41,11 +37,22 @@ export default function Sidebar({ view, setView, user, onLogout, allowed, isOpen
     setView(id)
   }, [setView])
 
-  const items = NAV.filter((item) => allowed.includes(item.id)).map((item) =>
-    item.id === 'historial' && user?.role === 'vendedor'
-      ? { ...item, label: 'Mis ventas' }
-      : item,
-  )
+  const items = NAV.filter((item) => item.matches.some((m) => allowed.includes(m))).map((item) => {
+    const targetId = allowed.includes(item.id) ? item.id : item.matches.find((m) => allowed.includes(m))
+    let label = item.label
+    if (item.id === 'historial' && (user?.role === 'vendedor' || !allowed.includes('deudas'))) {
+      label = user?.role === 'vendedor' ? 'Mis ventas' : 'Historial de ventas'
+    } else if (item.id === 'reportes' && !allowed.includes('dashboard')) {
+      label = 'Reportes'
+    } else if (item.id === 'reportes' && !allowed.includes('reportes')) {
+      label = 'Dashboard'
+    } else if (item.id === 'usuarios' && !allowed.includes('nomina')) {
+      label = 'Usuarios'
+    } else if (item.id === 'usuarios' && !allowed.includes('usuarios')) {
+      label = 'Nómina'
+    }
+    return { ...item, targetId, label }
+  })
 
   return (
     <aside className={`sidebar ${isOpen ? 'open' : ''}`}>
@@ -59,16 +66,19 @@ export default function Sidebar({ view, setView, user, onLogout, allowed, isOpen
       </div>
 
       <nav className="sidebar-nav">
-        {items.map((item) => (
-          <button
-            key={item.id}
-            className={`nav-item ${view === item.id ? 'active' : ''}`}
-            onClick={() => handleNavClick(item.id)}
-          >
-            <span className="nav-ico">{item.icon}</span>
-            <span>{item.label}</span>
-          </button>
-        ))}
+        {items.map((item) => {
+          const isActive = item.matches.includes(view)
+          return (
+            <button
+              key={item.id}
+              className={`nav-item ${isActive ? 'active' : ''}`}
+              onClick={() => handleNavClick(item.targetId)}
+            >
+              <span className="nav-ico">{item.icon}</span>
+              <span>{item.label}</span>
+            </button>
+          )
+        })}
       </nav>
 
       <div className="sidebar-foot">
@@ -76,8 +86,8 @@ export default function Sidebar({ view, setView, user, onLogout, allowed, isOpen
           <div className="conn-status">
             <span className={`conn-dot ${isOnline ? 'on' : 'off'}`} />
             <div className="conn-text">
-              <strong>{isOnline ? 'En línea' : 'Sin conexión'}</strong>
-              <small>Datos guardados en este navegador</small>
+              <strong>{isOnline ? (syncing ? 'Sincronizando…' : 'En línea') : 'Sin conexión'}</strong>
+              <small>{cloudBusinessId ? 'Sincronizado con Supabase' : 'Datos guardados en este navegador'}</small>
             </div>
           </div>
           <button className="btn-ghost btn-sm" onClick={exportBackup} title="Descargar respaldo JSON">

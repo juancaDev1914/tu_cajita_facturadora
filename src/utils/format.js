@@ -164,8 +164,12 @@ export function saleNumberToString(n) {
 // ---------- Descarga CSV ----------
 export function downloadCSV(filename, rows) {
   const escape = (v) => {
-    const s = String(v ?? '')
-    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
+    let s = String(v ?? '')
+    // Previene CSV Formula Injection (Excel / LibreOffice)
+    if (/^[=+\-@\t\r]/.test(s)) {
+      s = `'${s}`
+    }
+    return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
   }
   const csv = rows.map((r) => r.map(escape).join(',')).join('\n')
   const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' })

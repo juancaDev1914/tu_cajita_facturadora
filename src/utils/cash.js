@@ -43,10 +43,11 @@ export function sessionSales(sales = [], session, { until, includeUntagged = tru
   const dayEnd = startOfDay(addDays(new Date(session.openedAt), 1)).getTime()
 
   const inside = []
-  for (const s of sales) {
+  for (const s of Array.isArray(sales) ? sales : []) {
+    if (!s) continue
     const t = new Date(s.date).getTime()
     if (!Number.isFinite(t)) continue
-    if (s.sessionId === session.id) {
+    if (session?.id && s.sessionId === session.id) {
       inside.push(s)
       continue
     }
@@ -97,7 +98,10 @@ export function cashSessionSummary({ sales = [], session, settings, until, produ
   const pending = list.filter((s) => s.status === 'pendiente')
 
   const byMethodMap = new Map()
-  for (const m of methods) byMethodMap.set(m.id, { id: m.id, label: m.label, sales: 0, revenue: 0 })
+  for (const m of methods) {
+    if (!m?.id) continue
+    byMethodMap.set(m.id, { id: m.id, label: m.label || m.id, sales: 0, revenue: 0 })
+  }
 
   let revenue = 0
   let units = 0

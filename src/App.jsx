@@ -7,7 +7,11 @@ import Toast from './components/Toast.jsx'
 import UpdateAlert from './components/UpdateAlert.jsx'
 import ErrorBoundary from './components/ErrorBoundary.jsx'
 import LoginView from './views/LoginView.jsx'
+import RegisterView from './views/RegisterView.jsx'
 import SetupWizard from './views/SetupWizard.jsx'
+import LegalView from './views/LegalView.jsx'
+import NotFoundView from './views/NotFoundView.jsx'
+import CookieBanner from './components/CookieBanner.jsx'
 import useBackGuard from './hooks/useBackGuard.js'
 
 // Lazy loading de vistas para reducir el bundle inicial
@@ -23,6 +27,7 @@ const UsersView = lazy(() => import('./views/UsersView.jsx'))
 const SettingsView = lazy(() => import('./views/SettingsView.jsx'))
 
 const VIEW_TITLES = {
+  registro: 'Crear cuenta',
   pos: 'Caja / Facturación',
   caja: 'Apertura y cierre de caja',
   inventario: 'Inventario',
@@ -37,6 +42,12 @@ const VIEW_TITLES = {
 
 const ALL_ADMIN_VIEWS = ['pos', 'caja', 'inventario', 'historial', 'reportes', 'dashboard', 'deudas', 'nomina', 'usuarios', 'configuracion']
 const VENDOR_BASE_VIEWS = ['pos', 'historial']
+const LEGAL_PATHS = {
+  '/privacidad': 'privacidad',
+  '/terminos': 'terminos',
+  '/cookies': 'cookies',
+}
+const KNOWN_PATHS = new Set(['/', '/index.html', '/registro', '/privacidad', '/terminos', '/cookies'])
 
 function LoadingScreen() {
   const { settings } = useStore()
@@ -46,6 +57,57 @@ function LoadingScreen() {
       <h1>{settings?.businessName || 'Tu Cajita Facturadora'}</h1>
       <p>Cargando…</p>
       <div className="spinner" />
+    </div>
+  )
+}
+
+const UNIFIED_GROUPS = [
+  {
+    tabs: [
+      { id: 'pos', label: 'Facturación', icon: '🧾' },
+      { id: 'caja', label: 'Apertura y cierre', icon: '💰' },
+    ],
+  },
+  {
+    tabs: [
+      { id: 'historial', label: 'Historial de ventas', icon: '🕓' },
+      { id: 'deudas', label: 'Deudas / Fiados', icon: '💳' },
+    ],
+  },
+  {
+    tabs: [
+      { id: 'reportes', label: 'Reportes', icon: '📊' },
+      { id: 'dashboard', label: 'Dashboard', icon: '📈' },
+    ],
+  },
+  {
+    tabs: [
+      { id: 'usuarios', label: 'Usuarios', icon: '🔐' },
+      { id: 'nomina', label: 'Nómina', icon: '👥' },
+    ],
+  },
+]
+
+function SectionTabs({ current, allowed, onSelect }) {
+  const group = UNIFIED_GROUPS.find((g) => g.tabs.some((t) => t.id === current))
+  if (!group) return null
+  const visibleTabs = group.tabs.filter((t) => allowed.includes(t.id))
+  if (visibleTabs.length < 2) return null
+  return (
+    <div className="section-tabs" role="tablist">
+      {visibleTabs.map((t) => (
+        <button
+          key={t.id}
+          type="button"
+          role="tab"
+          aria-selected={current === t.id}
+          className={`section-tab ${current === t.id ? 'active' : ''}`}
+          onClick={() => onSelect(t.id)}
+        >
+          <span>{t.icon}</span>
+          <span>{t.label}</span>
+        </button>
+      ))}
     </div>
   )
 }
@@ -84,11 +146,41 @@ function useSelectAllOnFocus() {
 
 function Shell() {
   const { currentUser, ready, needsSetup, settings, cash, isOnline, toast, dismissToast, logout, safety } = useStore()
+  const [pathname, setPathname] = useState(() => window.location.pathname || '/')
+  const [legalTab, setLegalTab] = useState(() => {
+    const p = window.location.pathname
+    if (LEGAL_PATHS[p]) return LEGAL_PATHS[p]
+    const v = new URLSearchParams(window.location.search).get('legal')
+    return v && ['privacidad', 'terminos', 'cookies'].includes(v) ? v : null
+  })
+  const [isNotFound, setIsNotFound] = useState(() => {
+    const p = window.location.pathname || '/'
+    if (!KNOWN_PATHS.has(p)) return true
+    const fromUrl = new URLSearchParams(window.location.search).get('view')
+    return Boolean(fromUrl && !VIEW_TITLES[fromUrl])
+  })
   const [view, setView] = useState(() => {
+    if (window.location.pathname === '/registro') return 'registro'
     const fromUrl = new URLSearchParams(window.location.search).get('view')
     return fromUrl && VIEW_TITLES[fromUrl] ? fromUrl : 'pos'
   })
   const [sidebarOpen, setSidebarOpen] = useState(false)
+
+  const openLegal = (tab = 'privacidad') => setLegalTab(tab)
+  const closeLegal = () => {
+    setLegalTab(null)
+    if (LEGAL_PATHS[pathname]) {
+      window.history.pushState({}, '', '/')
+      setPathname('/')
+    }
+  }
+  const goHome = () => {
+    window.history.pushState({}, '', '/')
+    setPathname('/')
+    setIsNotFound(false)
+    setLegalTab(null)
+    setView('pos')
+  }
 
   // Los campos de escritura se seleccionan solos al enfocarlos
   useSelectAllOnFocus()
@@ -119,6 +211,26 @@ function Shell() {
     setSidebarOpen(false)
   }
 
+  if (isNotFound) {
+    return (
+      <>
+        <NotFoundView onGoHome={goHome} />
+        <CookieBanner onOpenLegal={openLegal} />
+        <Toast toast={toast} onClose={dismissToast} />
+      </>
+    )
+  }
+
+  if (legalTab) {
+    return (
+      <>
+        <LegalView initialTab={legalTab} onBack={closeLegal} />
+        <CookieBanner onOpenLegal={openLegal} />
+        <Toast toast={toast} onClose={dismissToast} />
+      </>
+    )
+  }
+
   if (!ready) return <LoadingScreen />
 
   // 1) Datos de una versión MÁS nueva → se bloquea la app con la alerta.
@@ -136,20 +248,33 @@ function Shell() {
   if (needsSetup) return (
     <>
       <SetupWizard />
+      <CookieBanner onOpenLegal={openLegal} />
       <Toast toast={toast} onClose={dismissToast} />
     </>
   )
 
   // 3) Sin sesión → login
-  if (!currentUser) {
+  if (!currentUser && view !== 'registro') {
     return (
       <>
-        <LoginView />
+        <LoginView onOpenLegal={openLegal} />
+        <CookieBanner onOpenLegal={openLegal} />
         <Toast toast={toast} onClose={dismissToast} />
         <UpdateAlert />
       </>
-    )
+    );
   }
+  if (!currentUser && view === 'registro') {
+    return (
+      <>
+        <RegisterView onOpenLegal={openLegal} />
+        <CookieBanner onOpenLegal={openLegal} />
+        <Toast toast={toast} onClose={dismissToast} />
+        <UpdateAlert />
+      </>
+    );
+  }
+
 
   const current = allowed.includes(view) ? view : 'pos'
 
@@ -181,6 +306,7 @@ function Shell() {
               ⚠️ Sin conexión — todo sigue funcionando, los datos están en este navegador
             </div>
           )}
+          <SectionTabs current={current} allowed={allowed} onSelect={handleViewChange} />
           <Suspense fallback={<ViewLoader />}>
             <ErrorBoundary key={current}>
               {current === 'pos' && <POSView user={currentUser} />}
@@ -197,7 +323,7 @@ function Shell() {
               {current === 'deudas' && <DebtView />}
               {current === 'nomina' && <PayrollView />}
               {current === 'usuarios' && <UsersView />}
-              {current === 'configuracion' && <SettingsView />}
+              {current === 'configuracion' && <SettingsView onOpenLegal={openLegal} />}
             </ErrorBoundary>
           </Suspense>
         </main>
@@ -212,6 +338,7 @@ function Shell() {
       />
 
       <Toast toast={toast} onClose={dismissToast} />
+      <CookieBanner onOpenLegal={openLegal} />
 
       {/* Aviso de actualización: los datos siguen intactos tras un despliegue */}
       <UpdateAlert />

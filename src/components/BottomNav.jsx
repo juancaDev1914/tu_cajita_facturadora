@@ -3,19 +3,21 @@ import { haptic } from '../utils/haptics.js'
 // Barra inferior tipo app nativa de Android (visible solo en teléfono/tablet).
 // Da acceso directo a los módulos principales; el resto queda en "Más" (menú lateral).
 const TABS = [
-  { id: 'pos', label: 'Caja', icon: '🧾' },
-  { id: 'inventario', label: 'Inventario', icon: '📦' },
-  { id: 'historial', label: 'Ventas', icon: '🕓' },
-  { id: 'reportes', label: 'Reportes', icon: '📊' },
+  { id: 'pos', label: 'Caja', icon: '🧾', matches: ['pos', 'caja'] },
+  { id: 'inventario', label: 'Inventario', icon: '📦', matches: ['inventario'] },
+  { id: 'historial', label: 'Ventas', icon: '🕓', matches: ['historial', 'deudas'] },
+  { id: 'reportes', label: 'Reportes', icon: '📊', matches: ['reportes', 'dashboard'] },
 ]
 
 export default function BottomNav({ view, setView, allowed, onMore, user }) {
-  const tabs = TABS.filter((t) => allowed.includes(t.id)).map((t) =>
-    t.id === 'historial' && user?.role === 'vendedor' ? { ...t, label: 'Mis ventas' } : t,
-  )
+  const tabs = TABS.filter((t) => t.matches.some((m) => allowed.includes(m))).map((t) => ({
+    ...t,
+    targetId: allowed.includes(t.id) ? t.id : t.matches.find((m) => allowed.includes(m)),
+    label: t.id === 'historial' && user?.role === 'vendedor' ? 'Mis ventas' : t.label,
+  }))
 
-  // "Más" queda activo cuando la vista actual no es una pestaña (dashboard, deudas, etc.)
-  const moreActive = !tabs.some((t) => t.id === view)
+  // "Más" queda activo cuando la vista actual no es una pestaña (usuarios, nómina, configuración)
+  const moreActive = !tabs.some((t) => t.matches.includes(view))
 
   const go = (id) => {
     haptic()
@@ -24,19 +26,22 @@ export default function BottomNav({ view, setView, allowed, onMore, user }) {
 
   return (
     <nav className="bottom-nav" aria-label="Navegación principal">
-      {tabs.map((t) => (
-        <button
-          key={t.id}
-          className={`bn-item ${view === t.id ? 'active' : ''}`}
-          onClick={() => go(t.id)}
-          aria-current={view === t.id ? 'page' : undefined}
-        >
-          <span className="bn-ico" aria-hidden="true">
-            {t.icon}
-          </span>
-          <span>{t.label}</span>
-        </button>
-      ))}
+      {tabs.map((t) => {
+        const isActive = t.matches.includes(view)
+        return (
+          <button
+            key={t.id}
+            className={`bn-item ${isActive ? 'active' : ''}`}
+            onClick={() => go(t.targetId)}
+            aria-current={isActive ? 'page' : undefined}
+          >
+            <span className="bn-ico" aria-hidden="true">
+              {t.icon}
+            </span>
+            <span>{t.label}</span>
+          </button>
+        )
+      })}
       <button
         className={`bn-item ${moreActive ? 'active' : ''}`}
         onClick={() => {

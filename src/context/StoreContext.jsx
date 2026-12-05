@@ -22,6 +22,16 @@ import {
   writeSchemaVersion,
 } from '../utils/safety.js'
 import { isPeriodId } from '../utils/payroll.js'
+import { isSupabaseConfigured } from '../lib/supabase.js'
+import {
+  getCloudSession,
+  getActiveMembership,
+  cloudSignIn,
+  cloudSignUpAndCreateBusiness,
+  cloudSignOut,
+  pullBusinessState,
+  pushBusinessState,
+} from '../lib/cloudSync.js'
 
 const SESSION_KEY = 'cajita_pos_session'
 const BACKUP_KEY = 'cajita_pos_backup_v1'
@@ -158,6 +168,11 @@ export function StoreProvider({ children }) {
     try { return sessionStorage.getItem(SESSION_KEY) } catch { return null }
   })
   const [isOnline, setIsOnline] = useState(() => (typeof navigator !== 'undefined' ? navigator.onLine : true))
+  const [cloudBusinessId, setCloudBusinessId] = useState(null)
+  const [syncing, setSyncing] = useState(false)
+  const [lastSyncAt, setLastSyncAt] = useState(null)
+  const [cloudError, setCloudError] = useState('')
+  const skipNextPushRef = useRef(false)
   // Estado de los datos ante actualizaciones:
   //  - 'ok'         -> todo normal
   //  - 'new-schema' -> los datos los creó una versión MÁS nueva: se bloquea
@@ -249,7 +264,7 @@ export function StoreProvider({ children }) {
     return () => clearTimeout(t)
   }, [state])
 
-  // Solo refleja el estado de red (sin sincronización remota)
+  // Refleja el estado de red y sincroniza con Supabase al reconectar
   useEffect(() => {
     const goOnline = () => setIsOnline(true)
     const goOffline = () => setIsOnline(false)
@@ -260,6 +275,67 @@ export function StoreProvider({ children }) {
       window.removeEventListener('offline', goOffline)
     }
   }, [])
+
+  // Al iniciar la app, si hay sesión activa de Supabase, sincroniza desde la nube
+  useEffect(() => {
+    if (!isSupabaseConfigured) return undefined
+    let cancelled = false
+    getCloudSession()
+      .then(async (session) => {
+        if (cancelled || !session?.user) return
+        const member = await getActiveMembership(session.user.id)
+        if (cancelled || !member?.active) return
+        setCloudBusinessId(member.business_id)
+        setSyncing(true)
+        const pulled = await pullBusinessState(member.business_id)
+        if (cancelled) return
+        setSyncing(false)
+        if (pulled.ok && pulled.state) {
+          skipNextPushRef.current = true
+          setState(normalizeState(pulled.state))
+          setUserId(member.id)
+          try { sessionStorage.setItem(SESSION_KEY, member.id) } catch { /* ignore */ }
+          setLastSyncAt(new Date().toISOString())
+          setCloudError('')
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setSyncing(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const syncNow = async (overrideBusinessId = null) => {
+    const bizId = overrideBusinessId || cloudBusinessId
+    if (!isSupabaseConfigured || !bizId || !stateRef.current) return { ok: false, error: 'Sin sesión en la nube' }
+    if (!isOnline) return { ok: false, error: 'Sin conexión a internet' }
+    setSyncing(true)
+    const res = await pushBusinessState(bizId, stateRef.current)
+    setSyncing(false)
+    if (res.ok) {
+      setLastSyncAt(res.syncedAt)
+      setCloudError('')
+    } else {
+      setCloudError(res.error || 'Error al sincronizar')
+    }
+    return res
+  }
+
+  // Sincronización automática a Supabase (debounce 1.5s) cuando hay cambios locales
+  useEffect(() => {
+    if (!isSupabaseConfigured || !cloudBusinessId || !state || !isOnline) return undefined
+    if (skipNextPushRef.current) {
+      skipNextPushRef.current = false
+      return undefined
+    }
+    const t = setTimeout(() => {
+      syncNow(cloudBusinessId)
+    }, 1500)
+    return () => clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state, cloudBusinessId, isOnline])
 
   const showToast = (message, type = 'success', duration = null) =>
     setToast({ message, type, id: Date.now(), duration })
@@ -285,9 +361,52 @@ export function StoreProvider({ children }) {
     return { ok: true, user: u }
   }
 
+  const loginCloud = async (email, password) => {
+    if (!isSupabaseConfigured) return { ok: false, error: 'Supabase no está configurado' }
+    setSyncing(true)
+    const res = await cloudSignIn(email, password)
+    if (!res.ok) {
+      setSyncing(false)
+      return res
+    }
+    setCloudBusinessId(res.businessId)
+    const pulled = await pullBusinessState(res.businessId)
+    setSyncing(false)
+    if (pulled.ok && pulled.state) {
+      skipNextPushRef.current = true
+      setState(normalizeState(pulled.state))
+      setUserId(res.member.id)
+      try { sessionStorage.setItem(SESSION_KEY, res.member.id) } catch { /* ignore */ }
+      setLastSyncAt(new Date().toISOString())
+      setCloudError('')
+      showToast(`Bienvenido, ${res.member.display_name} (sincronizado con Supabase)`)
+      return { ok: true, user: res.member }
+    }
+    return { ok: false, error: pulled.error || 'No se pudieron cargar los datos de la nube' }
+  }
+
+  const registerCloud = async (payload) => {
+    if (!isSupabaseConfigured) return { ok: false, error: 'Supabase no está configurado' }
+    setSyncing(true)
+    const res = await cloudSignUpAndCreateBusiness(payload)
+    if (!res.ok) {
+      setSyncing(false)
+      return res
+    }
+    setCloudBusinessId(res.businessId)
+    if (stateRef.current) {
+      await pushBusinessState(res.businessId, stateRef.current)
+      setLastSyncAt(new Date().toISOString())
+    }
+    setSyncing(false)
+    return res
+  }
+
   const logout = () => {
     setUserId(null)
+    setCloudBusinessId(null)
     try { sessionStorage.removeItem(SESSION_KEY) } catch { /* ignore */ }
+    if (isSupabaseConfigured) cloudSignOut().catch(() => {})
   }
 
   // ---------- Datos del usuario ----------
@@ -612,10 +731,24 @@ export function StoreProvider({ children }) {
       receivablesAmount: round2(receivables.reduce((a, d) => a + d.amount, 0)),
       summary,
     }
+    const saleToDebtId = new Map()
+    for (const r of receivables) {
+      for (const sid of r.saleIds || []) saleToDebtId.set(sid, r.id)
+    }
+
     setState((prev) =>
       prev
         ? {
             ...prev,
+            // Marca las ventas pendientes que pasaron a cartera para evitar duplicados
+            // y mantener el vínculo bidireccional con Deudas.
+            sales: saleToDebtId.size
+              ? prev.sales.map((x) =>
+                  saleToDebtId.has(x.id)
+                    ? { ...x, debtId: saleToDebtId.get(x.id), movedToDebtAt: closedAt }
+                    : x,
+                )
+              : prev.sales,
             // Las facturas por cobrar nacen junto con el cierre, en el mismo
             // guardado: caja cerrada y cartera actualizada a la vez.
             debts: receivables.length ? [...prev.debts, ...receivables] : prev.debts,
@@ -662,17 +795,22 @@ export function StoreProvider({ children }) {
   }
 
   // ---------- Productos (solo local: navegador) ----------
+  const isAdminActor = () => stateRef.current?.users.find((u) => u.id === userId)?.role === 'admin'
+
   const addProduct = (product) => {
+    if (!isAdminActor()) { showToast('Solo el administrador puede agregar productos', 'warning'); return }
     setState((prev) => (prev ? { ...prev, products: [...prev.products, product] } : prev))
     showToast('Producto agregado al inventario')
   }
   const updateProduct = (id, updates) => {
+    if (!isAdminActor()) { showToast('Solo el administrador puede editar productos', 'warning'); return }
     setState((prev) =>
       prev ? { ...prev, products: prev.products.map((p) => (p.id === id ? { ...p, ...updates } : p)) } : prev,
     )
     showToast('Producto actualizado')
   }
   const deleteProduct = (id) => {
+    if (!isAdminActor()) { showToast('Solo el administrador puede eliminar productos', 'warning'); return }
     setState((prev) => (prev ? { ...prev, products: prev.products.filter((p) => p.id !== id) } : prev))
     showToast('Producto eliminado', 'warning')
   }
@@ -736,16 +874,19 @@ export function StoreProvider({ children }) {
 
   // ---------- Usuarios ----------
   const addUser = (user) => {
+    if (!isAdminActor()) { showToast('Solo el administrador puede crear usuarios', 'warning'); return }
     setState((prev) => (prev ? { ...prev, users: [...prev.users, { ...user, id: user.id || uid() }] } : prev))
     showToast('Usuario creado')
   }
   const updateUser = (id, changes) => {
+    if (!isAdminActor()) { showToast('Solo el administrador puede editar usuarios', 'warning'); return }
     setState((prev) =>
       prev ? { ...prev, users: prev.users.map((u) => (u.id === id ? { ...u, ...changes } : u)) } : prev,
     )
     showToast('Usuario actualizado')
   }
   const deleteUser = (id) => {
+    if (!isAdminActor()) { showToast('Solo el administrador puede eliminar usuarios', 'warning'); return }
     if (id === userId) {
       showToast('No puedes eliminar tu propia cuenta', 'warning')
       return
@@ -766,9 +907,26 @@ export function StoreProvider({ children }) {
     showToast('Registro guardado')
   }
   const updateDebt = (id, changes) => {
-    setState((prev) =>
-      prev ? { ...prev, debts: prev.debts.map((d) => (d.id === id ? { ...d, ...changes } : d)) } : prev,
-    )
+    const paidAt = new Date().toISOString()
+    setState((prev) => {
+      if (!prev) return prev
+      const target = prev.debts.find((d) => d.id === id)
+      const settlingSales =
+        changes?.status === 'pagada' && Array.isArray(target?.saleIds) && target.saleIds.length > 0
+          ? new Set(target.saleIds)
+          : null
+      return {
+        ...prev,
+        debts: prev.debts.map((d) => (d.id === id ? { ...d, ...changes } : d)),
+        sales: settlingSales
+          ? prev.sales.map((s) =>
+              settlingSales.has(s.id) && s.status === 'pendiente'
+                ? { ...s, status: 'completada', paidAt, received: s.total, change: 0 }
+                : s,
+            )
+          : prev.sales,
+      }
+    })
     showToast('Registro actualizado')
   }
   const deleteDebt = (id) => {
@@ -800,15 +958,27 @@ export function StoreProvider({ children }) {
     }
     setState((prev) => {
       if (!prev) return prev
+      let settledSaleIds = null
+      const nextDebts = prev.debts.map((d) => {
+        if (d.id !== debtId) return d
+        const payments = [...(Array.isArray(d.payments) ? d.payments : []), payment]
+        const totalPaid = payments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0)
+        const done = d.status === 'pagada' || totalPaid >= (Number(d.amount) || 0)
+        if (done && Array.isArray(d.saleIds) && d.saleIds.length > 0) {
+          settledSaleIds = new Set(d.saleIds)
+        }
+        return { ...d, payments, status: done ? 'pagada' : 'pendiente' }
+      })
       return {
         ...prev,
-        debts: prev.debts.map((d) => {
-          if (d.id !== debtId) return d
-          const payments = [...(Array.isArray(d.payments) ? d.payments : []), payment]
-          const totalPaid = payments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0)
-          const done = d.status === 'pagada' || totalPaid >= (Number(d.amount) || 0)
-          return { ...d, payments, status: done ? 'pagada' : 'pendiente' }
-        }),
+        debts: nextDebts,
+        sales: settledSaleIds
+          ? prev.sales.map((s) =>
+              settledSaleIds.has(s.id) && s.status === 'pendiente'
+                ? { ...s, status: 'completada', paidAt: payment.date, received: s.total, change: 0 }
+                : s,
+            )
+          : prev.sales,
       }
     })
     showToast(
@@ -1099,7 +1269,17 @@ export function StoreProvider({ children }) {
     reader.onload = () => {
       try {
         const parsed = JSON.parse(reader.result)
-        const data = normalizeState(parsed.state || parsed)
+        const rawState = parsed && typeof parsed === 'object' ? (parsed.state || parsed) : null
+        if (!rawState || typeof rawState !== 'object' || Array.isArray(rawState)) {
+          throw new Error('Estructura de respaldo inválida')
+        }
+        const hasValidShape = ['products', 'sales', 'users', 'debts', 'payrolls'].some((k) =>
+          Array.isArray(rawState[k]),
+        )
+        if (!hasValidShape) {
+          throw new Error('El respaldo no contiene tablas válidas')
+        }
+        const data = normalizeState(rawState)
         setState(data)
         showToast('Respaldo restaurado')
         resolve({ ok: true })
@@ -1136,9 +1316,15 @@ export function StoreProvider({ children }) {
       needsSetup: !!state && (!state.settings?.setupCompleted || !state.users.length),
       currentUser,
       isOnline,
+      cloudConfigured: isSupabaseConfigured,
+      cloudBusinessId,
+      cloudError,
       pendingSync: [],
-      syncing: false,
-      lastSyncAt: null,
+      syncing,
+      lastSyncAt,
+      syncNow,
+      loginCloud,
+      registerCloud,
       toast,
       showToast,
       dismissToast,
@@ -1185,7 +1371,7 @@ export function StoreProvider({ children }) {
       deleteCashSession,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [state, toast, currentUser, isOnline],
+    [state, toast, currentUser, isOnline, cloudBusinessId, syncing, lastSyncAt, cloudError],
   )
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>

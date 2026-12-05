@@ -1,7 +1,7 @@
 {
   "name": "tu-cajita-facturadora",
   "private": true,
-  "version": "1.0.1",
+  "version": "1.1.2",
   "description": "Tu Cajita Facturadora — POS offline-first para tiendas y restaurantes. Producción: https://tu-cajita-facturadora.vercel.app/",
   "homepage": "https://tu-cajita-facturadora.vercel.app/",
   "repository": {
@@ -13,10 +13,11 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "eslint .",
-    "test": "node scripts/test-stock.mjs && node scripts/test-safety.mjs && node scripts/test-payments.mjs",
+    "test": "node scripts/test-stock.mjs && node scripts/test-safety.mjs && node scripts/test-payments.mjs && node scripts/test-supabase-sync.mjs",
     "preview": "vite preview"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.120.0",
     "react": "^19.2.8",
     "react-dom": "^19.2.8"
   },
