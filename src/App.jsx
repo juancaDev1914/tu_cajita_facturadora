@@ -8,7 +8,7 @@ import UpdateAlert from './components/UpdateAlert.jsx'
 import ErrorBoundary from './components/ErrorBoundary.jsx'
 import LoginView from './views/LoginView.jsx'
 import RegisterView from './views/RegisterView.jsx'
-import SetupWizard from './views/SetupWizard.jsx'
+import WelcomeView from './views/WelcomeView.jsx'
 import LegalView from './views/LegalView.jsx'
 import NotFoundView from './views/NotFoundView.jsx'
 import CookieBanner from './components/CookieBanner.jsx'
@@ -244,14 +244,39 @@ function Shell() {
     )
   }
 
-  // 2) Sin configuración inicial → asistente (solo primera vez)
-  if (needsSetup) return (
-    <>
-      <SetupWizard />
-      <CookieBanner onOpenLegal={openLegal} />
-      <Toast toast={toast} onClose={dismissToast} />
-    </>
-  )
+  // 2) Sin configuración inicial → bienvenida (elegir crear negocio o iniciar sesión)
+  if (needsSetup) {
+    if (view === 'registro') {
+      return (
+        <>
+          <RegisterView onOpenLegal={openLegal} />
+          <CookieBanner onOpenLegal={openLegal} />
+          <Toast toast={toast} onClose={dismissToast} />
+        </>
+      )
+    }
+    if (view === 'login') {
+      return (
+        <>
+          <LoginView onOpenLegal={openLegal} />
+          <CookieBanner onOpenLegal={openLegal} />
+          <Toast toast={toast} onClose={dismissToast} />
+          <UpdateAlert />
+        </>
+      )
+    }
+    return (
+      <>
+        <WelcomeView
+          onCreateNew={() => setView('registro')}
+          onSignIn={() => setView('login')}
+          onOpenLegal={openLegal}
+        />
+        <CookieBanner onOpenLegal={openLegal} />
+        <Toast toast={toast} onClose={dismissToast} />
+      </>
+    )
+  }
 
   // 3) Sin sesión → login
   if (!currentUser && view !== 'registro') {
