@@ -173,6 +173,29 @@ export default function SettingsView({ onOpenLegal }) {
       </section>
 
       <section className="card">
+        <h3>🎨 Apariencia (Tema)</h3>
+        <div className="chip-row" style={{ marginTop: 6 }}>
+          <button
+            type="button"
+            className={`chip ${(settings.theme || 'light') === 'light' ? 'active' : ''}`}
+            onClick={() => setField('theme', 'light')}
+          >
+            ☀️ Tema claro
+          </button>
+          <button
+            type="button"
+            className={`chip ${settings.theme === 'dark' ? 'active' : ''}`}
+            onClick={() => setField('theme', 'dark')}
+          >
+            🌙 Tema oscuro
+          </button>
+        </div>
+        <p className="autosave-note">
+          El tema se aplica al instante en toda la aplicación y se sincroniza con tu cuenta.
+        </p>
+      </section>
+
+      <section className="card">
         <h3>💱 Moneda de toda la app</h3>
         <div className="form-grid">
           <label>Moneda

@@ -33,6 +33,7 @@ import {
   pullBusinessState,
   pushBusinessState,
   deleteCloudRecord,
+  clearCloudBusinessData,
   subscribeBusinessChanges,
 } from '../lib/cloudSync.js'
 
@@ -557,8 +558,12 @@ export function StoreProvider({ children }) {
       change,
       sessionId: s.cash?.open?.id || target.sessionId || null,
     }
-    // Pago confirmado -> factura electrónica
+    // Pago confirmado -> comprobante interno
     patch.eInvoice = emitElectronicInvoice({ ...target, ...patch }, s.settings)
+    const nextDebts = releaseReceivableForSale(s.debts, saleId, total)
+    const removedDebtIds = (s.debts || [])
+      .filter((d) => !nextDebts.some((nd) => nd.id === d.id))
+      .map((d) => d.id)
     setState((prev) =>
       prev
         ? {
@@ -570,6 +575,9 @@ export function StoreProvider({ children }) {
           }
         : prev,
     )
+    if (cloudBusinessId && removedDebtIds.length) {
+      removedDebtIds.forEach((did) => deleteCloudRecord('debts', did, cloudBusinessId).catch(() => {}))
+    }
     // El cambio a devolver es el aviso más importante del cobro: se queda más tiempo
     if (patch.change > 0) {
       showToast(`Cambio a devolver: ${formatMoney(patch.change)} · Comprobante emitido`, 'success', TOAST_LONG_MS)
@@ -581,8 +589,13 @@ export function StoreProvider({ children }) {
 
   // Cancela una factura PENDIENTE: devuelve el stock y no se emite FE.
   const cancelPendingSale = (saleId) => {
-    const target = stateRef.current?.sales.find((x) => x.id === saleId)
+    const s = stateRef.current
+    const target = s?.sales.find((x) => x.id === saleId)
     if (!target || target.status !== 'pendiente') return null
+    const nextDebts = releaseReceivableForSale(s.debts, saleId, Number(target.total) || 0)
+    const removedDebtIds = (s.debts || [])
+      .filter((d) => !nextDebts.some((nd) => nd.id === d.id))
+      .map((d) => d.id)
     setState((prev) => {
       if (!prev) return prev
       const sale = prev.sales.find((x) => x.id === saleId)
@@ -598,6 +611,9 @@ export function StoreProvider({ children }) {
       )
       return { ...prev, products, sales, debts }
     })
+    if (cloudBusinessId && removedDebtIds.length) {
+      removedDebtIds.forEach((did) => deleteCloudRecord('debts', did, cloudBusinessId).catch(() => {}))
+    }
     showToast('Factura pendiente cancelada · stock devuelto', 'warning')
     return target
   }
@@ -1292,6 +1308,7 @@ export function StoreProvider({ children }) {
         ...prev,
         products: [],
         sales: [],
+        stockEntries: [],
         nextInvoice: 1,
         debts: [],
         payrolls: [],
@@ -1299,8 +1316,9 @@ export function StoreProvider({ children }) {
         users: keepUsers ? prev.users : [],
       }
     })
-    // Se limpia también la red de seguridad: aquí el borrado es intencional
+    // Se limpia también la red de seguridad y los registros en Supabase
     saveSalesGuard([])
+    if (cloudBusinessId) clearCloudBusinessData(cloudBusinessId).catch(() => {})
     showToast('Datos borrados: la app quedo en cero', 'warning')
     return true
   }

@@ -27,6 +27,30 @@
   --safe-area-bottom: env(safe-area-inset-bottom, 0px);
 }
 
+[data-theme="dark"] {
+  --bg: #0b1120;
+  --surface: #111827;
+  --surface-2: #1e293b;
+  --border: #263244;
+  --text: #f1f5f9;
+  --muted: #94a3b8;
+  --primary: #3b82f6;
+  --primary-dark: #2563eb;
+  --primary-soft: rgba(59, 130, 246, 0.16);
+  --primary-glow: rgba(59, 130, 246, 0.25);
+  --success: #22c55e;
+  --success-soft: rgba(34, 197, 94, 0.14);
+  --warning: #f59e0b;
+  --warning-soft: rgba(245, 158, 11, 0.14);
+  --danger: #f87171;
+  --danger-soft: rgba(248, 113, 113, 0.14);
+  --sidebar-bg: #070c18;
+  --sidebar-text: #cbd5e1;
+  --shadow: 0 2px 6px rgba(0, 0, 0, 0.35), 0 8px 24px rgba(0, 0, 0, 0.3);
+  --shadow-lg: 0 18px 42px rgba(0, 0, 0, 0.55);
+  color-scheme: dark;
+}
+
 * { box-sizing: border-box; }
 
 html {
@@ -3347,4 +3371,251 @@ textarea.input:focus {
 
 .welcome-option-icon {
   color: var(--primary);
+}
+
+
+/* ==========================================================================
+   Rediseño Nativo para Teléfono y Tablet (<= 1024px) + Mejoras Tema Oscuro
+   NO altera la vista de escritorio (> 1024px).
+   ========================================================================== */
+
+.cash-mobile-pill,
+.mobile-cart-fab-wrap,
+.mobile-cart-backdrop,
+.mobile-sheet-handle {
+  display: none;
+}
+
+/* Ajustes finos de contraste en Tema Oscuro */
+[data-theme="dark"] .input,
+[data-theme="dark"] select,
+[data-theme="dark"] textarea {
+  background: var(--surface-2);
+  color: var(--text);
+  border-color: var(--border);
+}
+
+[data-theme="dark"] .card,
+[data-theme="dark"] .kpi-card,
+[data-theme="dark"] .modal,
+[data-theme="dark"] .pos-catalog,
+[data-theme="dark"] .pos-cart,
+[data-theme="dark"] .product-card,
+[data-theme="dark"] .mobile-topbar,
+[data-theme="dark"] .bottom-nav {
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+[data-theme="dark"] .btn-ghost,
+[data-theme="dark"] .chip:not(.active),
+[data-theme="dark"] .section-tabs {
+  background: var(--surface-2);
+  color: var(--text);
+  border-color: var(--border);
+}
+
+[data-theme="dark"] .section-tab.active {
+  background: var(--surface);
+  color: var(--primary);
+}
+
+[data-theme="dark"] .cash-bar.open {
+  background: rgba(34, 197, 94, 0.1);
+  border-color: rgba(34, 197, 94, 0.3);
+}
+
+[data-theme="dark"] .cash-figure {
+  background: var(--surface);
+  border-color: var(--border);
+}
+
+@media (max-width: 1024px) {
+  .main {
+    padding: 10px 10px calc(84px + var(--safe-area-bottom));
+  }
+
+  .section-tabs {
+    margin-bottom: 10px;
+    border-radius: 14px;
+    padding: 3px;
+  }
+
+  .section-tab {
+    padding: 8px 10px;
+    font-size: 13px;
+    border-radius: 11px;
+  }
+
+  /* Píldora compacta de caja abierta en POS (libera ~180px de pantalla) */
+  .cash-bar.open.inline {
+    padding: 8px 10px;
+    border-radius: 14px;
+    gap: 8px;
+  }
+
+  .cash-bar.open.inline .cash-mobile-pill {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    background: transparent;
+    border: 0;
+    padding: 2px 4px;
+    color: var(--text);
+    font-size: 13px;
+    cursor: pointer;
+  }
+
+  .cash-pill-left,
+  .cash-pill-right {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .cash-pill-meta {
+    color: var(--muted);
+    font-size: 12px;
+  }
+
+  .cash-pill-right b {
+    color: var(--success);
+    font-size: 14px;
+  }
+
+  .cash-bar.open.inline:not(.mobile-expanded) .cash-status,
+  .cash-bar.open.inline:not(.mobile-expanded) .cash-figures,
+  .cash-bar.open.inline:not(.mobile-expanded) .cash-actions {
+    display: none;
+  }
+
+  /* Catálogo POS a pantalla completa sin scroll interno atrapado */
+  .pos-layout {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .pos-catalog {
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+    padding: 0;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+
+  .product-grid {
+    max-height: none !important;
+    overflow: visible !important;
+    padding-bottom: 84px;
+    gap: 10px;
+  }
+
+  .product-card {
+    border-radius: 16px;
+    padding: 12px 10px;
+    box-shadow: var(--shadow);
+  }
+
+  /* Carrito convertido en Bottom Sheet nativo */
+  .mobile-cart-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.48);
+    backdrop-filter: blur(2px);
+    z-index: 95;
+  }
+
+  .pos-cart {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 100;
+    max-height: 84dvh;
+    border-radius: 24px 24px 0 0;
+    padding: 10px 16px calc(18px + var(--safe-area-bottom));
+    box-shadow: var(--shadow-lg);
+    transform: translateY(105%);
+    opacity: 0;
+    pointer-events: none;
+    transition: transform 0.24s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease;
+  }
+
+  .pos-cart.expanded {
+    transform: translateY(0);
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .mobile-sheet-handle {
+    display: block;
+    width: 40px;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--border);
+    margin: 0 auto 10px;
+  }
+
+  /* Barra flotante nativa del carrito encima del BottomNav */
+  .mobile-cart-fab-wrap {
+    display: block;
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: calc(68px + var(--safe-area-bottom));
+    z-index: 80;
+  }
+
+  .mobile-cart-fab {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 13px 16px;
+    border: 0;
+    border-radius: 18px;
+    background: var(--primary);
+    color: #ffffff;
+    font-size: 14px;
+    font-weight: 600;
+    box-shadow: 0 10px 26px var(--primary-glow), 0 4px 12px rgba(15, 23, 42, 0.18);
+    cursor: pointer;
+    transition: transform 0.12s ease;
+  }
+
+  .mobile-cart-fab:active {
+    transform: scale(0.98);
+  }
+
+  .mobile-cart-fab.secondary {
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow);
+  }
+
+  .mobile-cart-fab-left,
+  .mobile-cart-fab-right {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .mobile-cart-fab-badge {
+    min-width: 24px;
+    height: 24px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.22);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    font-weight: 700;
+  }
 }

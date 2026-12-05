@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { useStore } from '../context/StoreContext.jsx'
 import { formatMoney, fmtHour } from '../utils/format.js'
 import { cashSessionSummary } from '../utils/cash.js'
@@ -9,6 +9,7 @@ import { cashSessionSummary } from '../utils/cash.js'
  */
 export default function CashBar({ onRequestOpen, onRequestClose, variant = 'bar' }) {
   const { cash, sales, products, settings } = useStore()
+  const [mobileExpanded, setMobileExpanded] = useState(false)
   const session = cash?.open
 
   const summary = useMemo(
@@ -42,7 +43,25 @@ export default function CashBar({ onRequestOpen, onRequestClose, variant = 'bar'
   }
 
   return (
-    <div className={`cash-bar open ${variant}`}>
+    <div className={`cash-bar open ${variant}${mobileExpanded ? ' mobile-expanded' : ''}`}>
+      {variant === 'inline' && (
+        <button
+          type="button"
+          className="cash-mobile-pill"
+          onClick={() => setMobileExpanded((v) => !v)}
+          aria-expanded={mobileExpanded}
+        >
+          <span className="cash-pill-left">
+            <span className="cash-dot on" aria-hidden="true" />
+            <strong>Caja abierta</strong>
+            <span className="cash-pill-meta">· {summary?.salesCount ?? 0}v</span>
+          </span>
+          <span className="cash-pill-right">
+            <b>{formatMoney(summary?.revenue)}</b>
+            <span>{mobileExpanded ? '▴' : '▾'}</span>
+          </span>
+        </button>
+      )}
       <div className="cash-status">
         <span className="cash-dot on" aria-hidden="true" />
         <div className="cash-status-text">

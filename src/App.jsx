@@ -201,9 +201,17 @@ function Shell() {
   useBackGuard(sidebarOpen, () => setSidebarOpen(false))
 
   useEffect(() => {
+    const saved = (() => {
+      try { return localStorage.getItem('cajita_theme') } catch { return null }
+    })()
+    const theme = settings?.theme || saved || 'light'
+    document.documentElement.setAttribute('data-theme', theme)
+    try { localStorage.setItem('cajita_theme', theme) } catch { /* ignore */ }
     const meta = document.querySelector('meta[name="theme-color"]')
-    if (meta) meta.setAttribute('content', currentUser ? '#ffffff' : '#0f172a')
-  }, [currentUser])
+    if (meta) {
+      meta.setAttribute('content', !currentUser || theme === 'dark' ? '#0f172a' : '#ffffff')
+    }
+  }, [currentUser, settings?.theme])
 
   // La vista no permitida se resuelve en el render (ver `current` abajo), sin effect
   const handleViewChange = (newView) => {

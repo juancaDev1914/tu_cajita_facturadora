@@ -590,6 +590,23 @@ export async function deleteCloudRecord(table, id, businessId) {
   return { ok: true }
 }
 
+export async function clearCloudBusinessData(businessId) {
+  if (!isSupabaseConfigured || !supabase || !businessId) {
+    return { ok: false, error: 'Sin sesión de Supabase activa' }
+  }
+  const tables = ['sales', 'products', 'stock_entries', 'debts', 'payrolls', 'cash_sessions']
+  const results = await Promise.all(
+    tables.map((t) => supabase.from(t).delete().eq('business_id', businessId)),
+  )
+  const resetBiz = await supabase
+    .from('businesses')
+    .update({ next_invoice: 1, updated_at: new Date().toISOString() })
+    .eq('id', businessId)
+  const firstErr = results.find((r) => r.error)?.error || resetBiz.error
+  if (firstErr) return { ok: false, error: firstErr.message }
+  return { ok: true }
+}
+
 const REALTIME_TABLES = [
   'business_members',
   'products',

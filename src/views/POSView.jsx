@@ -238,7 +238,16 @@ export default function POSView({ user }) {
         </div>
       </section>
 
+      {expandedCart && (
+        <div
+          className="mobile-cart-backdrop"
+          onClick={() => setExpandedCart(false)}
+          aria-hidden="true"
+        />
+      )}
+
       <section className={`pos-cart ${expandedCart ? 'expanded' : ''}`}>
+        <div className="mobile-sheet-handle" aria-hidden="true" />
         {/* Header del carrito */}
         <div className="cart-header">
           <div className="cart-title">
@@ -375,6 +384,36 @@ export default function POSView({ user }) {
           </div>
         )}
       </section>
+
+      {(totalItems > 0 || pendingSales.length > 0) && !expandedCart && (
+        <div className="mobile-cart-fab-wrap">
+          {totalItems > 0 ? (
+            <button
+              type="button"
+              className="mobile-cart-fab"
+              onClick={() => setExpandedCart(true)}
+            >
+              <span className="mobile-cart-fab-left">
+                <span className="mobile-cart-fab-badge">{totalItems}</span>
+                <span>Ver carrito</span>
+              </span>
+              <span className="mobile-cart-fab-right">
+                <strong>{formatMoney(total)}</strong>
+                <span>→</span>
+              </span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="mobile-cart-fab secondary"
+              onClick={() => setPendingOpen(true)}
+            >
+              <span>⏳ Ver facturas pendientes ({pendingSales.length})</span>
+              <span>→</span>
+            </button>
+          )}
+        </div>
+      )}
 
       {cashModal === 'open' && <OpenCashModal onClose={() => setCashModal(null)} />}
       {cashModal === 'close' && <CloseCashModal onClose={() => setCashModal(null)} />}
