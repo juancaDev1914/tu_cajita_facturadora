@@ -1,12 +1,13 @@
 import { haptic } from '../utils/haptics.js'
+import { ReceiptIcon, PackageIcon, ClockIcon, BarChartIcon, MenuIcon } from './Icons.jsx'
 
 // Barra inferior tipo app nativa de Android (visible solo en teléfono/tablet).
 // Da acceso directo a los módulos principales; el resto queda en "Más" (menú lateral).
 const TABS = [
-  { id: 'pos', label: 'Caja', icon: '🧾', matches: ['pos', 'caja'] },
-  { id: 'inventario', label: 'Inventario', icon: '📦', matches: ['inventario'] },
-  { id: 'historial', label: 'Ventas', icon: '🕓', matches: ['historial', 'deudas'] },
-  { id: 'reportes', label: 'Reportes', icon: '📊', matches: ['reportes', 'dashboard'] },
+  { id: 'pos', label: 'Caja', Icon: ReceiptIcon, matches: ['pos', 'caja'] },
+  { id: 'inventario', label: 'Inventario', Icon: PackageIcon, matches: ['inventario'] },
+  { id: 'historial', label: 'Ventas', Icon: ClockIcon, matches: ['historial', 'deudas'] },
+  { id: 'reportes', label: 'Reportes', Icon: BarChartIcon, matches: ['reportes', 'dashboard'] },
 ]
 
 export default function BottomNav({ view, setView, allowed, onMore, user }) {
@@ -36,7 +37,7 @@ export default function BottomNav({ view, setView, allowed, onMore, user }) {
             aria-current={isActive ? 'page' : undefined}
           >
             <span className="bn-ico" aria-hidden="true">
-              {t.icon}
+              <t.Icon size={20} />
             </span>
             <span>{t.label}</span>
           </button>
@@ -51,7 +52,7 @@ export default function BottomNav({ view, setView, allowed, onMore, user }) {
         aria-label="Más opciones"
       >
         <span className="bn-ico" aria-hidden="true">
-          ☰
+          <MenuIcon size={20} />
         </span>
         <span>Más</span>
       </button>

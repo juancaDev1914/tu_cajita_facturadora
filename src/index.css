@@ -3301,3 +3301,50 @@ textarea.input:focus {
   color: #ffffff;
   text-decoration: underline;
 }
+
+/* Emblema de marca e iconos vectoriales */
+.brand-emblem {
+  width: 44px;
+  height: 44px;
+  border-radius: 13px;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  color: #ffffff;
+  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+  box-shadow: 0 6px 16px rgba(37, 99, 235, 0.28);
+}
+
+.brand-emblem-lg {
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+}
+
+.btn-with-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.login-error {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pw-wrap .btn-icon {
+  color: var(--muted);
+  display: inline-grid;
+  place-items: center;
+  transition: color 0.15s ease;
+}
+
+.pw-wrap .btn-icon:hover {
+  color: var(--text);
+}
+
+.welcome-option-icon {
+  color: var(--primary);
+}

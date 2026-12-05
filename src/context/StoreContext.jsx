@@ -84,6 +84,10 @@ function normalizeState(data) {
   }
 }
 
+// Estado recién creado (sin configurar y sin datos): candidato a datos demo en desarrollo
+const isFreshState = (s) =>
+  !!s && !s.settings?.setupCompleted && !s.users.length && !s.products.length && !s.sales.length
+
 // Lee de IndexedDB, con respaldo en localStorage como segunda capa local
 async function loadFromStorage() {
   try {
@@ -227,9 +231,18 @@ export function StoreProvider({ children }) {
   }, [safety.status])
   useEffect(() => {
     let cancelled = false
-    loadFromStorage().then((data) => {
+    loadFromStorage().then(async (data) => {
+      let next = data
+      if (import.meta.env.DEV && isFreshState(data)) {
+        try {
+          const { applyDevSeed } = await import('../data/devSeed.js')
+          next = applyDevSeed(data, { replace: true })
+        } catch {
+          // Sin datos demo: la app sigue vacía y entra a la pantalla de bienvenida
+        }
+      }
       if (cancelled) return
-      setState(data)
+      setState(next)
     })
     return () => {
       cancelled = true
@@ -1150,7 +1163,40 @@ export function StoreProvider({ children }) {
     return true
   }
 
-  const loadDevDemoData = null
+  // SOLO DESARROLLO: carga datos de prueba (botón en Configuración > Zona de
+  // peligro o consola: __cargarDatosDemo()). En producción el valor es `null`
+  // y el import dinámico de devSeed.js desaparece del bundle.
+  const loadDevDemoData = useMemo(
+    () =>
+      import.meta.env.DEV
+        ? async ({ replace = true } = {}) => {
+            if (!stateRef.current) return false
+            try {
+              const { applyDevSeed } = await import('../data/devSeed.js')
+              setState(applyDevSeed(stateRef.current, { replace }))
+              showToast(replace ? 'Datos demo cargados (todo reemplazado)' : 'Datos demo agregados')
+              return true
+            } catch {
+              showToast('No se pudieron cargar los datos demo', 'warning')
+              return false
+            }
+          }
+        : null,
+    [],
+  )
+
+  // Atajo de desarrollo en la consola del navegador
+  useEffect(() => {
+    if (!import.meta.env.DEV) return undefined
+    window.__cargarDatosDemo = (replace = true) => loadDevDemoData?.({ replace })
+    return () => {
+      try {
+        delete window.__cargarDatosDemo
+      } catch {
+        /* ignore */
+      }
+    }
+  }, [loadDevDemoData])
 
   // ---------- Datos a salvo ante actualizaciones ----------
 

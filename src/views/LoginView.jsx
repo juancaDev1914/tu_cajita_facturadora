@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { useStore } from '../context/StoreContext.jsx'
+import { StoreIcon, LogInIcon, EyeIcon, EyeOffIcon, AlertIcon } from '../components/Icons.jsx'
 
 export default function LoginView({ onOpenLegal }) {
-  const { login, loginCloud, cloudConfigured, settings } = useStore()
+  const { login, loginCloud, cloudConfigured, settings, users, loadDevDemoData } = useStore()
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
@@ -18,23 +19,48 @@ export default function LoginView({ onOpenLegal }) {
       return
     }
     setLoading(true)
-    const isEmail = username.includes('@')
+    const input = username.trim()
+    const isEmail = input.includes('@')
+
     if (isEmail && cloudConfigured) {
-      const cloudRes = await loginCloud(username, password)
+      const cloudRes = await loginCloud(input, password)
+      if (cloudRes.ok) {
+        setLoading(false)
+        return
+      }
+      // Respaldo local (por si cambió la clave en local o está sin conexión)
+      const localRes = login(input, password)
       setLoading(false)
-      if (!cloudRes.ok) setError(cloudRes.error)
+      if (!localRes.ok) setError(cloudRes.error || localRes.error)
       return
     }
-    setTimeout(() => {
-      const res = login(username, password)
+
+    // Inicio por nombre de usuario: primero local y, si tiene correo vinculado, intenta en Supabase
+    const localRes = login(input, password)
+    if (localRes.ok) {
       setLoading(false)
-      if (!res.ok) setError(res.error)
-    }, 250)
+      return
+    }
+    if (cloudConfigured) {
+      const matched = (users || []).find(
+        (u) => u.active && u.username?.toLowerCase() === input.toLowerCase() && u.email?.includes('@'),
+      )
+      if (matched) {
+        const cloudRes = await loginCloud(matched.email, password)
+        setLoading(false)
+        if (!cloudRes.ok) setError(cloudRes.error || localRes.error)
+        return
+      }
+    }
+    setLoading(false)
+    setError(localRes.error)
   }
 
-  const handleDemo = (user, pass) => {
+  const handleDemo = async (user, pass) => {
+    if (loadDevDemoData) await loadDevDemoData({ replace: true })
     setUsername(user)
     setPassword(pass)
+    setError('')
   }
 
   const goToRegister = () => {
@@ -47,22 +73,27 @@ export default function LoginView({ onOpenLegal }) {
     <div className="login-screen">
       <form className="login-card" onSubmit={submit}>
         <div className="login-brand">
-          <span className="logo">🛒</span>
+          <span className="brand-emblem"><StoreIcon size={24} /></span>
           <div>
             <h1>{settings?.businessName || 'Cajita POS'}</h1>
             <p>Inicia sesión en tu negocio</p>
           </div>
         </div>
 
-        {error && <div className="login-error">⚠️ {error}</div>}
+        {error && (
+          <div className="login-error">
+            <AlertIcon size={16} />
+            <span>{error}</span>
+          </div>
+        )}
 
         <label className="login-field">
-          Usuario
+          Correo o usuario
           <input
             className="input"
             value={username}
             onChange={(e) => setUsername(e.target.value)}
-            placeholder="admin"
+            placeholder="correo@ejemplo.com o admin"
             autoFocus
             autoComplete="username"
           />
@@ -79,7 +110,7 @@ export default function LoginView({ onOpenLegal }) {
               autoComplete="current-password"
             />
             <button type="button" className="btn-icon" onClick={() => setShowPass((v) => !v)} aria-label="Mostrar contraseña">
-              {showPass ? '🙈' : '👁️'}
+              {showPass ? <EyeOffIcon size={18} /> : <EyeIcon size={18} />}
             </button>
           </div>
         </label>
@@ -93,8 +124,9 @@ export default function LoginView({ onOpenLegal }) {
           <span>Recordarme en este dispositivo</span>
         </label>
 
-        <button className="btn-primary btn-big" type="submit" disabled={loading}>
-          {loading ? 'Ingresando…' : '🔑 Iniciar sesión'}
+        <button className="btn-primary btn-big btn-with-icon" type="submit" disabled={loading}>
+          {!loading && <LogInIcon size={18} />}
+          <span>{loading ? 'Ingresando…' : 'Iniciar sesión'}</span>
         </button>
 
         <div className="login-hint">

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useStore } from '../context/StoreContext.jsx'
 import { BUSINESS_PRESETS } from '../data/businessPresets.js'
 import { isValidEmail } from '../utils/auth.js'
+import { StoreIcon, AlertIcon } from '../components/Icons.jsx'
 
 const PRESET_IDS = ['tienda', 'restaurante', 'cafeteria', 'bar', 'farmacia', 'ropa', 'personalizado']
 
@@ -91,14 +92,19 @@ export default function RegisterView({ onOpenLegal }) {
     <div className="register-screen">
       <form className="register-card" onSubmit={handleSubmit}>
         <div className="register-brand">
-          <span className="logo">🚀</span>
+          <span className="brand-emblem"><StoreIcon size={24} /></span>
           <div>
             <h1>Crear mi tienda</h1>
             <p>Configura tu negocio y tu cuenta de administrador</p>
           </div>
         </div>
 
-        {error && <div className="login-error">⚠️ {error}</div>}
+        {error && (
+          <div className="login-error">
+            <AlertIcon size={16} />
+            <span>{error}</span>
+          </div>
+        )}
 
         {step === 1 && (
           <>

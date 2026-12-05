@@ -2,14 +2,27 @@ import { useEffect, useState, useCallback } from 'react'
 import { roleLabel } from '../utils/auth.js'
 import { useStore } from '../context/StoreContext.jsx'
 import { haptic } from '../utils/haptics.js'
+import {
+  StoreIcon,
+  ReceiptIcon,
+  PackageIcon,
+  ClockIcon,
+  BarChartIcon,
+  UsersIcon,
+  SettingsIcon,
+  CloseIcon,
+  DownloadIcon,
+  SmartphoneIcon,
+  PowerIcon,
+} from './Icons.jsx'
 
 const NAV = [
-  { id: 'pos', label: 'Caja y Facturación', icon: '🧾', matches: ['pos', 'caja'] },
-  { id: 'inventario', label: 'Inventario', icon: '📦', matches: ['inventario'] },
-  { id: 'historial', label: 'Ventas y Deudas', icon: '🕓', matches: ['historial', 'deudas'] },
-  { id: 'reportes', label: 'Reportes y Dashboard', icon: '📊', matches: ['reportes', 'dashboard'] },
-  { id: 'usuarios', label: 'Equipo y Nómina', icon: '👥', matches: ['usuarios', 'nomina'] },
-  { id: 'configuracion', label: 'Configuración', icon: '⚙️', matches: ['configuracion'] },
+  { id: 'pos', label: 'Caja y Facturación', Icon: ReceiptIcon, matches: ['pos', 'caja'] },
+  { id: 'inventario', label: 'Inventario', Icon: PackageIcon, matches: ['inventario'] },
+  { id: 'historial', label: 'Ventas y Deudas', Icon: ClockIcon, matches: ['historial', 'deudas'] },
+  { id: 'reportes', label: 'Reportes y Dashboard', Icon: BarChartIcon, matches: ['reportes', 'dashboard'] },
+  { id: 'usuarios', label: 'Equipo y Nómina', Icon: UsersIcon, matches: ['usuarios', 'nomina'] },
+  { id: 'configuracion', label: 'Configuración', Icon: SettingsIcon, matches: ['configuracion'] },
 ]
 
 export default function Sidebar({ view, setView, user, onLogout, allowed, isOpen, onClose }) {
@@ -57,12 +70,16 @@ export default function Sidebar({ view, setView, user, onLogout, allowed, isOpen
   return (
     <aside className={`sidebar ${isOpen ? 'open' : ''}`}>
       <div className="sidebar-brand">
-        <span className="logo">🛒</span>
+        <span className="brand-emblem" style={{ width: 38, height: 38, borderRadius: 11 }}>
+          <StoreIcon size={20} />
+        </span>
         <div>
           <h1>Cajita POS</h1>
           <p>{settings?.businessName || 'Punto de venta'}</p>
         </div>
-        <button className="sidebar-close" onClick={onClose} aria-label="Cerrar menú">✕</button>
+        <button className="sidebar-close" onClick={onClose} aria-label="Cerrar menú">
+          <CloseIcon size={18} />
+        </button>
       </div>
 
       <nav className="sidebar-nav">
@@ -74,7 +91,7 @@ export default function Sidebar({ view, setView, user, onLogout, allowed, isOpen
               className={`nav-item ${isActive ? 'active' : ''}`}
               onClick={() => handleNavClick(item.targetId)}
             >
-              <span className="nav-ico">{item.icon}</span>
+              <span className="nav-ico"><item.Icon size={19} /></span>
               <span>{item.label}</span>
             </button>
           )
@@ -90,14 +107,16 @@ export default function Sidebar({ view, setView, user, onLogout, allowed, isOpen
               <small>{cloudBusinessId ? 'Sincronizado con Supabase' : 'Datos guardados en este navegador'}</small>
             </div>
           </div>
-          <button className="btn-ghost btn-sm" onClick={exportBackup} title="Descargar respaldo JSON">
-            💾 Respaldo
+          <button className="btn-ghost btn-sm btn-with-icon" onClick={exportBackup} title="Descargar respaldo JSON">
+            <DownloadIcon size={15} />
+            <span>Respaldo</span>
           </button>
         </div>
 
         {installEvt && (
-          <button className="btn-ghost btn-sm install-btn" onClick={install}>
-            📲 Instalar app
+          <button className="btn-ghost btn-sm install-btn btn-with-icon" onClick={install}>
+            <SmartphoneIcon size={15} />
+            <span>Instalar app</span>
           </button>
         )}
 
@@ -107,7 +126,9 @@ export default function Sidebar({ view, setView, user, onLogout, allowed, isOpen
             <strong>{user?.name}</strong>
             <small>{roleLabel(user?.role)}</small>
           </div>
-          <button className="btn-icon logout" onClick={onLogout} title="Cerrar sesión">⏻</button>
+          <button className="btn-icon logout" onClick={onLogout} title="Cerrar sesión">
+            <PowerIcon size={17} />
+          </button>
         </div>
       </div>
     </aside>
