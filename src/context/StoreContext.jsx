@@ -29,6 +29,7 @@ import {
   cloudSignIn,
   cloudSignUpAndCreateBusiness,
   cloudSignOut,
+  manageCloudMember,
   pullBusinessState,
   pushBusinessState,
 } from '../lib/cloudSync.js'
@@ -333,6 +334,38 @@ export function StoreProvider({ children }) {
     return () => clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state, cloudBusinessId, isOnline])
+
+  // Traer cambios de otros dispositivos al volver a la pestaña/app o cada 30s
+  useEffect(() => {
+    if (!isSupabaseConfigured || !cloudBusinessId || !isOnline) return undefined
+    let busy = false
+    const pullLatest = async () => {
+      if (busy || document.visibilityState === 'hidden') return
+      busy = true
+      try {
+        const pulled = await pullBusinessState(cloudBusinessId)
+        if (pulled.ok && pulled.state) {
+          skipNextPushRef.current = true
+          setState(normalizeState(pulled.state))
+          setLastSyncAt(new Date().toISOString())
+          setCloudError('')
+        }
+      } finally {
+        busy = false
+      }
+    }
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') pullLatest()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('focus', pullLatest)
+    const interval = setInterval(pullLatest, 30000)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('focus', pullLatest)
+      clearInterval(interval)
+    }
+  }, [cloudBusinessId, isOnline])
 
   const showToast = (message, type = 'success', duration = null) =>
     setToast({ message, type, id: Date.now(), duration })
@@ -870,10 +903,34 @@ export function StoreProvider({ children }) {
   }
 
   // ---------- Usuarios ----------
-  const addUser = (user) => {
-    if (!isAdminActor()) { showToast('Solo el administrador puede crear usuarios', 'warning'); return }
-    setState((prev) => (prev ? { ...prev, users: [...prev.users, { ...user, id: user.id || uid() }] } : prev))
-    showToast('Usuario creado')
+  const addUser = async (user) => {
+    if (!isAdminActor()) {
+      showToast('Solo el administrador puede crear usuarios', 'warning')
+      return { ok: false, error: 'Solo el administrador puede crear usuarios' }
+    }
+    const { plainPassword, ...safeUser } = user
+    let assignedId = safeUser.id || uid()
+
+    if (cloudBusinessId && safeUser.email && plainPassword) {
+      const cloudRes = await manageCloudMember({
+        action: 'create',
+        businessId: cloudBusinessId,
+        email: safeUser.email,
+        password: plainPassword,
+        name: safeUser.name,
+        role: safeUser.role,
+        baseSalary: safeUser.baseSalary || 0,
+        commissionPct: safeUser.commissionPct || 0,
+      })
+      if (!cloudRes.ok) {
+        return { ok: false, error: cloudRes.error || 'No se pudo crear el usuario en Supabase' }
+      }
+      if (cloudRes.member?.id) assignedId = cloudRes.member.id
+    }
+
+    setState((prev) => (prev ? { ...prev, users: [...prev.users, { ...safeUser, id: assignedId }] } : prev))
+    showToast(cloudBusinessId && safeUser.email ? 'Usuario creado y sincronizado en la nube' : 'Usuario creado')
+    return { ok: true, id: assignedId }
   }
   const updateUser = (id, changes) => {
     if (!isAdminActor()) { showToast('Solo el administrador puede editar usuarios', 'warning'); return }

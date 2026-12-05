@@ -1,15 +1,17 @@
 import { useMemo, useState } from 'react'
 import Modal from '../components/Modal.jsx'
 import { useStore } from '../context/StoreContext.jsx'
-import { hashPassword, roleLabel } from '../utils/auth.js'
+import { hashPassword, isValidEmail, roleLabel } from '../utils/auth.js'
 import { formatMoney } from '../utils/format.js'
+import { PAYROLL_PERIODS } from '../utils/payroll.js'
 
 export default function UsersView() {
-  const { users, currentUser, addUser, updateUser, deleteUser } = useStore()
+  const { users, currentUser, addUser, updateUser, deleteUser, cloudBusinessId } = useStore()
   const [search, setSearch] = useState('')
   const [form, setForm] = useState(null)
   const [confirmDelete, setConfirmDelete] = useState(null)
   const [formError, setFormError] = useState('')
+  const [saving, setSaving] = useState(false)
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -28,46 +30,69 @@ export default function UsersView() {
   const newForm = () => ({
     id: null,
     username: '',
+    email: '',
     name: '',
     role: 'vendedor',
     password: '',
+    jobTitle: '',
+    payrollPeriod: 'mes',
     baseSalary: '',
     commissionPct: '',
+    fixedBonus: '',
+    fixedDeductions: '',
     active: true,
   })
 
   const editForm = (u) => ({
     id: u.id,
-    username: u.username,
-    name: u.name,
-    role: u.role,
+    username: u.username || '',
+    email: u.email || '',
+    name: u.name || '',
+    role: u.role || 'vendedor',
     password: '',
+    jobTitle: u.jobTitle || '',
+    payrollPeriod: u.payrollPeriod || 'mes',
     baseSalary: String(u.baseSalary || 0),
     commissionPct: String(u.commissionPct || 0),
-    active: u.active,
+    fixedBonus: String(u.fixedBonus || 0),
+    fixedDeductions: String(u.fixedDeductions || 0),
+    active: u.active !== false,
   })
 
-  const saveUser = () => {
-    if (!form) return
+  const saveUser = async () => {
+    if (!form || saving) return
     const name = form.name.trim()
     const username = form.username.trim()
+    const email = (form.email || '').trim().toLowerCase()
     if (!name || !username) {
       setFormError('Completa el nombre y el usuario')
       return
     }
+    if (email && !isValidEmail(email)) {
+      setFormError('Escribe un correo electrónico válido')
+      return
+    }
     const dup = users.find(
-      (u) => u.username.toLowerCase() === username.toLowerCase() && u.id !== form.id,
+      (u) =>
+        (u.username?.toLowerCase() === username.toLowerCase() ||
+          (email && u.email?.toLowerCase() === email)) &&
+        u.id !== form.id,
     )
     if (dup) {
-      setFormError('Ese nombre de usuario ya existe')
+      setFormError('Ese nombre de usuario o correo ya existe')
       return
     }
     const data = {
       name,
       username,
+      email,
       role: form.role,
+      jobTitle: (form.jobTitle || '').trim(),
+      payrollPeriod: form.payrollPeriod || 'mes',
       baseSalary: Math.max(0, Number(form.baseSalary) || 0),
       commissionPct: Math.max(0, Number(form.commissionPct) || 0),
+      fixedBonus: Math.max(0, Number(form.fixedBonus) || 0),
+      fixedDeductions: Math.max(0, Number(form.fixedDeductions) || 0),
       active: form.active,
     }
     if (form.id) {
@@ -75,15 +100,23 @@ export default function UsersView() {
       if (form.password) edits.passwordHash = hashPassword(form.password)
       updateUser(form.id, edits)
     } else {
-      if (!form.password || form.password.length < 4) {
-        setFormError('La contraseña debe tener al menos 4 caracteres')
+      const minLen = cloudBusinessId && email ? 8 : 4
+      if (!form.password || form.password.length < minLen) {
+        setFormError(`La contraseña debe tener al menos ${minLen} caracteres`)
         return
       }
-      addUser({
+      setSaving(true)
+      const res = await addUser({
         ...data,
+        plainPassword: form.password,
         passwordHash: hashPassword(form.password),
         createdAt: new Date().toISOString(),
       })
+      setSaving(false)
+      if (res && !res.ok) {
+        setFormError(res.error || 'No se pudo crear el usuario')
+        return
+      }
     }
     setForm(null)
     setFormError('')
@@ -165,8 +198,8 @@ export default function UsersView() {
           size="md"
           footer={
             <>
-              <button className="btn-ghost" onClick={() => setForm(null)}>Cancelar</button>
-              <button className="btn-primary" onClick={saveUser}>💾 Guardar</button>
+              <button className="btn-ghost" onClick={() => setForm(null)} disabled={saving}>Cancelar</button>
+              <button className="btn-primary" onClick={saveUser} disabled={saving}>{saving ? 'Guardando…' : 'Guardar'}</button>
             </>
           }
         >
@@ -178,25 +211,44 @@ export default function UsersView() {
             <label>Usuario *
               <input className="input" placeholder="Ej. mperez" {...field('username')} />
             </label>
+            <label className="full">Correo electrónico {cloudBusinessId ? '(recomendado para iniciar sesión en la nube)' : '(opcional)'}
+              <input type="email" className="input" placeholder="maria@tunegocio.com" {...field('email')} />
+            </label>
             <label>Rol
               <select className="input" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
-                <option value="vendedor">🧾 Vendedor / Cajero</option>
-                <option value="admin">👑 Administrador</option>
+                <option value="vendedor">Vendedor / Cajero</option>
+                <option value="admin">Administrador</option>
               </select>
             </label>
-            <label>Contraseña {form.id ? '(vacía = no cambiar)' : '*'}
+            <label>Contraseña {form.id ? '(vacía = no cambiar)' : `* (mín. ${cloudBusinessId && form.email ? 8 : 4} car.)`}
               <input type="password" className="input" placeholder="••••••" {...field('password')} />
             </label>
-            {form.role === 'vendedor' && (
-              <>
-                <label>Salario base mensual ($)
-                  <input type="number" min="0" className="input" {...field('baseSalary')} />
-                </label>
-                <label>Comisión sobre ventas (%)
-                  <input type="number" min="0" step="0.1" className="input" {...field('commissionPct')} />
-                </label>
-              </>
-            )}
+
+            <div className="full" style={{ marginTop: 6, paddingTop: 10, borderTop: '1px solid var(--border)' }}>
+              <strong style={{ fontSize: 13 }}>Configuración de nómina</strong>
+            </div>
+            <label>Cargo / Puesto
+              <input className="input" placeholder="Ej. Cajera, Mesero, Administrador" {...field('jobTitle')} />
+            </label>
+            <label>Periodo de pago
+              <select className="input" value={form.payrollPeriod} onChange={(e) => setForm({ ...form, payrollPeriod: e.target.value })}>
+                {PAYROLL_PERIODS.map((p) => (
+                  <option key={p.id} value={p.id}>{p.label}</option>
+                ))}
+              </select>
+            </label>
+            <label>Salario base ($)
+              <input type="number" min="0" className="input" placeholder="0" {...field('baseSalary')} />
+            </label>
+            <label>Comisión sobre ventas (%)
+              <input type="number" min="0" step="0.1" className="input" placeholder="0" {...field('commissionPct')} />
+            </label>
+            <label>Auxilio / Bono fijo ($)
+              <input type="number" min="0" className="input" placeholder="0" {...field('fixedBonus')} />
+            </label>
+            <label>Deducciones fijas ($)
+              <input type="number" min="0" className="input" placeholder="0" {...field('fixedDeductions')} />
+            </label>
             <label className="check-row">
               <input type="checkbox" checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} />
               Usuario activo (puede iniciar sesión)
