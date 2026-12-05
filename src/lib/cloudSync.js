@@ -334,21 +334,51 @@ export async function cloudSignUpAndCreateBusiness({
     return { ok: false, error: 'Supabase no está configurado' }
   }
   const cleanEmail = String(email || '').trim().toLowerCase()
+  let authUser
+  let authSession
+
   const { data: signUpData, error: signUpErr } = await supabase.auth.signUp({
     email: cleanEmail,
     password,
     options: { data: { full_name: adminName } },
   })
   if (signUpErr) {
-    return { ok: false, error: signUpErr.message }
+    // Si el correo ya estaba registrado en Supabase Auth, intentamos iniciar sesión
+    if (/already registered|already exists/i.test(signUpErr.message || '')) {
+      const { data: signInData, error: signInErr } = await supabase.auth.signInWithPassword({
+        email: cleanEmail,
+        password,
+      })
+      if (signInErr || !signInData?.session) {
+        return {
+          ok: false,
+          error: 'Este correo ya existe en Supabase. Usa la contraseña con la que lo registraste o usa otro correo.',
+        }
+      }
+      authUser = signInData.user
+      authSession = signInData.session
+    } else {
+      return { ok: false, error: signUpErr.message }
+    }
+  } else {
+    authUser = signUpData?.user || null
+    authSession = signUpData?.session || null
   }
-  if (!signUpData?.session) {
+
+  if (!authSession) {
     return {
       ok: false,
       needsEmailConfirmation: true,
       error: 'Revisa tu correo para confirmar tu cuenta antes de sincronizar en la nube.',
     }
   }
+
+  // Si el usuario ya tiene un negocio asociado, reutilizarlo; si no, crearlo
+  const existingMember = await getActiveMembership(authUser?.id)
+  if (existingMember?.business_id) {
+    return { ok: true, businessId: existingMember.business_id, user: authUser }
+  }
+
   const { data: businessId, error: rpcErr } = await supabase.rpc('create_business', {
     p_name: businessName.trim(),
     p_business_type: businessType || 'tienda',
@@ -360,7 +390,7 @@ export async function cloudSignUpAndCreateBusiness({
   if (rpcErr || !businessId) {
     return { ok: false, error: rpcErr?.message || 'No se pudo crear el negocio en Supabase' }
   }
-  return { ok: true, businessId, user: signUpData.user }
+  return { ok: true, businessId, user: authUser }
 }
 
 export async function cloudSignOut() {

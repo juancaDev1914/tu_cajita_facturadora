@@ -61,7 +61,7 @@ export default function RegisterView({ onOpenLegal }) {
       return
     }
     if (cloudConfigured && formData.adminEmail.trim() && formData.adminPass.length >= 6) {
-      await registerCloud({
+      const cloudRes = await registerCloud({
         email: formData.adminEmail.trim(),
         password: formData.adminPass,
         businessName: formData.businessName,
@@ -71,8 +71,14 @@ export default function RegisterView({ onOpenLegal }) {
         phone: formData.phone,
         adminName: formData.adminName || 'Administrador',
       })
+      if (!cloudRes?.ok) {
+        setLoading(false)
+        setError(cloudRes?.error || 'No se pudo sincronizar con Supabase. Revisa tu correo y contraseña.')
+        return
+      }
     }
     setLoading(false)
+    goToLogin()
   }
 
   const goToLogin = () => {
