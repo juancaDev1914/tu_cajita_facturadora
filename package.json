@@ -13,7 +13,7 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "eslint .",
-    "test": "node scripts/test-stock.mjs && node scripts/test-safety.mjs && node scripts/test-payments.mjs && node scripts/test-supabase-sync.mjs",
+    "test": "node scripts/test-stock.mjs && node scripts/test-safety.mjs && node scripts/test-payments.mjs && node scripts/test-supabase-sync.mjs && node scripts/test-multi-tenant.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

@@ -103,6 +103,7 @@ Deno.serve(async (req) => {
         .maybeSingle()
       if (dup) return json({ error: 'Esa persona ya es usuaria de este negocio' }, 409)
 
+      const username = String(body.username || '').trim()
       const { data: member, error: insErr } = await admin
         .from('business_members')
         .insert({
@@ -114,6 +115,7 @@ Deno.serve(async (req) => {
           active: body.active !== false,
           base_salary: num(body.baseSalary),
           commission_pct: Math.min(100, num(body.commissionPct)),
+          data: username ? { username } : {},
         })
         .select('*')
         .single()

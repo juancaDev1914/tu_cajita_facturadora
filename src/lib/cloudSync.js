@@ -301,17 +301,35 @@ export async function getActiveMembership(userId) {
   return data.find((m) => m.active) || data[0]
 }
 
-export async function cloudSignIn(email, password) {
+export async function cloudSignIn(identifier, password) {
   if (!isSupabaseConfigured || !supabase) {
     return { ok: false, error: 'Supabase no está configurado' }
   }
-  const cleanEmail = String(email || '').trim().toLowerCase()
+  const cleanInput = String(identifier || '').trim()
+  if (!cleanInput) {
+    return { ok: false, error: 'Ingresa tu correo o usuario' }
+  }
+
+  let cleanEmail = cleanInput.toLowerCase()
+  if (!cleanEmail.includes('@')) {
+    const { data: resolved, error: rpcErr } = await supabase.rpc('resolve_login_email', {
+      p_identifier: cleanInput,
+    })
+    if (rpcErr || !resolved) {
+      return { ok: false, error: 'Usuario o contraseña incorrectos' }
+    }
+    cleanEmail = String(resolved).trim().toLowerCase()
+  }
+
   const { data, error } = await supabase.auth.signInWithPassword({
     email: cleanEmail,
     password,
   })
   if (error || !data?.user) {
-    return { ok: false, error: error?.message || 'Correo o contraseña incorrectos' }
+    const msg = /invalid login credentials/i.test(error?.message || '')
+      ? 'Correo, usuario o contraseña incorrectos'
+      : error?.message || 'Correo, usuario o contraseña incorrectos'
+    return { ok: false, error: msg }
   }
   const member = await getActiveMembership(data.user.id)
   if (!member) {

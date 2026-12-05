@@ -96,13 +96,22 @@ export default function LegalView({ initialTab = 'privacidad', onBack }) {
                 <li><strong>Acceder en forma gratuita</strong> a sus datos personales objeto de tratamiento.</li>
               </ul>
 
-              <h3>5. Transferencia Internacional y Seguridad</h3>
+              <h3>5. Transferencia Internacional, Seguridad y Plazos de Atención</h3>
               <p>
                 Los datos sincronizados en la nube se almacenan en infraestructura con cifrado en
                 tránsito (TLS/HTTPS), aislamiento por negocio mediante Row Level Security (RLS) y
-                controles de acceso. Para consultas, reclamos o ejercicio de derechos de Habeas Data,
-                el usuario puede gestionar sus datos desde la sección de Configuración o contactar al
-                administrador del negocio respectivo.
+                controles de acceso. Conforme a los artículos 14 y 15 de la Ley 1581 de 2012, las
+                <strong> consultas</strong> se atenderán en un término máximo de{' '}
+                <strong>diez (10) días hábiles</strong> y los <strong>reclamos</strong> en un
+                término máximo de <strong>quince (15) días hábiles</strong>. El titular puede
+                ejercer sus derechos desde Configuración o contactando al administrador del negocio
+                respectivo.
+              </p>
+              <p>
+                <strong>Aviso tributario (DIAN):</strong> Los comprobantes generados localmente por
+                la aplicación son documentos internos de control de ventas y <strong>no sustituyen
+                una Factura Electrónica de Venta validada por la DIAN</strong> (Resolución 000165 de
+                2023).
               </p>
             </section>
           )}

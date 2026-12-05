@@ -3,7 +3,7 @@ import { useStore } from '../context/StoreContext.jsx'
 import { StoreIcon, LogInIcon, EyeIcon, EyeOffIcon, AlertIcon } from '../components/Icons.jsx'
 
 export default function LoginView({ onOpenLegal }) {
-  const { login, loginCloud, cloudConfigured, settings, users, loadDevDemoData } = useStore()
+  const { login, loginCloud, cloudConfigured, settings, loadDevDemoData } = useStore()
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
@@ -20,48 +20,25 @@ export default function LoginView({ onOpenLegal }) {
     }
     setLoading(true)
     const input = username.trim()
-    const isEmail = input.includes('@')
 
-    if (isEmail && cloudConfigured) {
+    // Si Supabase está configurado, intentamos iniciar sesión en la nube primero
+    // (soporta tanto correo electrónico como nombre de usuario en cualquier dispositivo).
+    if (cloudConfigured) {
       const cloudRes = await loginCloud(input, password)
       if (cloudRes.ok) {
         setLoading(false)
         return
       }
-      // Respaldo local (por si cambió la clave en local o está sin conexión)
+      // Respaldo local (por si está sin conexión o es una cuenta solo local)
       const localRes = login(input, password)
       setLoading(false)
       if (!localRes.ok) setError(cloudRes.error || localRes.error)
       return
     }
 
-    // Inicio por nombre de usuario: si tiene correo vinculado y Supabase está configurado,
-    // priorizamos loginCloud para mantener la sincronización en tiempo real entre dispositivos.
-    if (cloudConfigured) {
-      const matched = (users || []).find(
-        (u) => u.active && u.username?.toLowerCase() === input.toLowerCase() && u.email?.includes('@'),
-      )
-      if (matched) {
-        const cloudRes = await loginCloud(matched.email, password)
-        if (cloudRes.ok) {
-          setLoading(false)
-          return
-        }
-        const localFallback = login(input, password)
-        setLoading(false)
-        if (!localFallback.ok) setError(cloudRes.error || localFallback.error)
-        return
-      }
-    }
     const localRes = login(input, password)
     setLoading(false)
-    if (!localRes.ok) {
-      if (cloudConfigured && !(users || []).length && !isEmail) {
-        setError('En un dispositivo nuevo inicia sesión con tu correo electrónico (ej. tucorreo@ejemplo.com) y contraseña')
-      } else {
-        setError(localRes.error)
-      }
-    }
+    if (!localRes.ok) setError(localRes.error)
   }
 
   const handleDemo = async (user, pass) => {

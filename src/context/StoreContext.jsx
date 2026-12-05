@@ -465,9 +465,17 @@ export function StoreProvider({ children }) {
   }
 
   const logout = () => {
+    const wasCloud = Boolean(cloudBusinessId)
     setUserId(null)
     setCloudBusinessId(null)
+    cloudHydratedRef.current = false
+    hasPendingPushRef.current = false
     try { sessionStorage.removeItem(SESSION_KEY) } catch { /* ignore */ }
+    if (wasCloud) {
+      // Evita que en equipos compartidos las ventas del negocio anterior queden
+      // en la red de seguridad local y se mezclen con otra cuenta.
+      saveSalesGuard([])
+    }
     if (isSupabaseConfigured) cloudSignOut().catch(() => {})
   }
 
@@ -564,9 +572,9 @@ export function StoreProvider({ children }) {
     )
     // El cambio a devolver es el aviso más importante del cobro: se queda más tiempo
     if (patch.change > 0) {
-      showToast(`Cambio a devolver: ${formatMoney(patch.change)} · FE emitida`, 'success', TOAST_LONG_MS)
+      showToast(`Cambio a devolver: ${formatMoney(patch.change)} · Comprobante emitido`, 'success', TOAST_LONG_MS)
     } else {
-      showToast(`Pago confirmado · ${formatMoney(total)} · FE emitida`)
+      showToast(`Pago confirmado · ${formatMoney(total)} · Comprobante emitido`)
     }
     return { ...target, ...patch }
   }
@@ -676,7 +684,7 @@ export function StoreProvider({ children }) {
     setState((prev) =>
       prev ? { ...prev, sales: prev.sales.map((x) => (x.id === saleId ? { ...x, eInvoice } : x)) } : prev,
     )
-    showToast(`Factura electrónica ${eInvoice.number} emitida`)
+    showToast(`Comprobante ${eInvoice.number} emitido`)
     return eInvoice
   }
 
@@ -950,6 +958,7 @@ export function StoreProvider({ children }) {
         action: 'create',
         businessId: cloudBusinessId,
         email: safeUser.email,
+        username: safeUser.username || '',
         password: plainPassword,
         name: safeUser.name,
         role: safeUser.role,
@@ -1136,7 +1145,7 @@ export function StoreProvider({ children }) {
   }
 
   // ---------- Setup inicial / Configuracion del negocio ----------
-  const completeSetup = ({ businessName, businessType, address, phone, adminName, adminUser, adminPass, adminEmail }) => {
+  const completeSetup = ({ businessName, businessType, address, phone, adminName, adminUser, adminPass, adminEmail, legalAcceptedAt }) => {
     if (!businessName?.trim()) {
       showToast('Escribe el nombre del negocio', 'warning')
       return { ok: false }
@@ -1156,6 +1165,7 @@ export function StoreProvider({ children }) {
       address: address?.trim() || '',
       phone: phone?.trim() || '',
       setupCompleted: true,
+      ...(legalAcceptedAt ? { legalAcceptedAt, legalVersion: '2026-12' } : {}),
     })
     const admin = {
       id: uid(),
@@ -1343,7 +1353,17 @@ export function StoreProvider({ children }) {
     const s = stateRef.current
     if (!s) return
     try {
-      const blob = new Blob([JSON.stringify({ app: 'tu-cajita-facturadora', version: 1, exportedAt: new Date().toISOString(), state: s }, null, 2)], { type: 'application/json' })
+      const sanitizedState = cloudBusinessId
+        ? {
+            ...s,
+            users: (s.users || []).map((u) => {
+              const copy = { ...u }
+              delete copy.passwordHash
+              return copy
+            }),
+          }
+        : s
+      const blob = new Blob([JSON.stringify({ app: 'tu-cajita-facturadora', version: 1, exportedAt: new Date().toISOString(), state: sanitizedState }, null, 2)], { type: 'application/json' })
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
       a.href = url

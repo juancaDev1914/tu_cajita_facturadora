@@ -28,8 +28,8 @@ export function buildCUFE(seed = '') {
   return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20, 32)].join('-')
 }
 
-// Número legible de la factura electrónica: FE-000123
-export const feNumber = (number) => `FE-${saleNumberToString(number)}`
+// Número legible del comprobante interno: DOC-000123 (no válido como FE DIAN)
+export const feNumber = (number) => `DOC-${saleNumberToString(number)}`
 
 // Documento (payload) que se "envía" al proveedor de FE
 export function buildElectronicInvoice(sale, settings = {}) {
@@ -81,6 +81,8 @@ export function emitElectronicInvoice(sale, settings = {}) {
   return {
     status: 'emitida',
     provider: 'local',
+    isOfficialDian: false,
+    disclaimer: 'Comprobante interno de venta — No válido como factura electrónica DIAN',
     number: feNumber(sale.number),
     issuedAt,
     cuufe,

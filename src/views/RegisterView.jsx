@@ -59,6 +59,7 @@ export default function RegisterView({ onOpenLegal }) {
       adminUser: formData.adminUser,
       adminPass: formData.adminPass,
       adminEmail: formData.adminEmail,
+      legalAcceptedAt: new Date().toISOString(),
     })
     if (!res.ok) {
       setLoading(false)
