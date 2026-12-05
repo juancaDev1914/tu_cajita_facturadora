@@ -1408,7 +1408,7 @@ export function StoreProvider({ children }) {
       // Si la caja debe estar abierta para poder cobrar (Configuración)
       requireOpenCash: state?.settings?.requireOpenCash !== false,
       settings: state?.settings || { ...DEFAULT_SETTINGS },
-      needsSetup: !!state && (!state.settings?.setupCompleted || !state.users.length),
+      needsSetup: !!state && !currentUser && (!state.settings?.setupCompleted || !state.users.length),
       currentUser,
       isOnline,
       cloudConfigured: isSupabaseConfigured,

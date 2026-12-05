@@ -460,7 +460,7 @@ export async function pullBusinessState(businessId) {
     saleTypes: biz.sale_types || bizData.saleTypes,
     payrollPeriod: biz.payroll_period || bizData.payrollPeriod || 'mes',
     modules: biz.modules || bizData.modules,
-    setupCompleted: biz.setup_completed !== false,
+    setupCompleted: biz.setup_completed !== false || (memRes.data || []).length > 0,
   }
 
   const users = (memRes.data || []).map((m) => {
