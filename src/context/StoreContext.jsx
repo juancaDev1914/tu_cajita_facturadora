@@ -32,6 +32,8 @@ import {
   manageCloudMember,
   pullBusinessState,
   pushBusinessState,
+  deleteCloudRecord,
+  subscribeBusinessChanges,
 } from '../lib/cloudSync.js'
 
 const SESSION_KEY = 'cajita_pos_session'
@@ -174,6 +176,9 @@ export function StoreProvider({ children }) {
   const [lastSyncAt, setLastSyncAt] = useState(null)
   const [cloudError, setCloudError] = useState('')
   const skipNextPushRef = useRef(false)
+  const cloudHydratedRef = useRef(false)
+  const hasPendingPushRef = useRef(false)
+  const pushingRef = useRef(false)
   // Estado de los datos ante actualizaciones:
   //  - 'ok'         -> todo normal
   //  - 'new-schema' -> los datos los creó una versión MÁS nueva: se bloquea
@@ -242,7 +247,7 @@ export function StoreProvider({ children }) {
           // Sin datos demo: la app sigue vacía y entra a la pantalla de bienvenida
         }
       }
-      if (cancelled) return
+      if (cancelled || cloudHydratedRef.current) return
       setState(next)
     })
     return () => {
@@ -289,7 +294,9 @@ export function StoreProvider({ children }) {
         if (cancelled) return
         setSyncing(false)
         if (pulled.ok && pulled.state) {
+          cloudHydratedRef.current = true
           skipNextPushRef.current = true
+          hasPendingPushRef.current = false
           setState(normalizeState(pulled.state))
           setUserId(member.id)
           try { sessionStorage.setItem(SESSION_KEY, member.id) } catch { /* ignore */ }
@@ -309,10 +316,13 @@ export function StoreProvider({ children }) {
     const bizId = overrideBusinessId || cloudBusinessId
     if (!isSupabaseConfigured || !bizId || !stateRef.current) return { ok: false, error: 'Sin sesión en la nube' }
     if (!isOnline) return { ok: false, error: 'Sin conexión a internet' }
+    pushingRef.current = true
     setSyncing(true)
     const res = await pushBusinessState(bizId, stateRef.current)
+    pushingRef.current = false
     setSyncing(false)
     if (res.ok) {
+      hasPendingPushRef.current = false
       setLastSyncAt(res.syncedAt)
       setCloudError('')
     } else {
@@ -321,30 +331,38 @@ export function StoreProvider({ children }) {
     return res
   }
 
-  // Sincronización automática a Supabase (debounce 1.5s) cuando hay cambios locales
+  // Sincronización automática a Supabase (debounce 800ms) cuando hay cambios locales
   useEffect(() => {
     if (!isSupabaseConfigured || !cloudBusinessId || !state || !isOnline) return undefined
     if (skipNextPushRef.current) {
       skipNextPushRef.current = false
       return undefined
     }
+    hasPendingPushRef.current = true
     const t = setTimeout(() => {
       syncNow(cloudBusinessId)
-    }, 1500)
+    }, 800)
     return () => clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state, cloudBusinessId, isOnline])
 
-  // Traer cambios de otros dispositivos al volver a la pestaña/app o cada 30s
+  // Traer cambios de otros dispositivos en tiempo real (Supabase Realtime),
+  // al volver a la pestaña/app y como respaldo cada 30s.
   useEffect(() => {
     if (!isSupabaseConfigured || !cloudBusinessId || !isOnline) return undefined
     let busy = false
-    const pullLatest = async () => {
-      if (busy || document.visibilityState === 'hidden') return
+    let realtimeTimer = null
+
+    const pullLatest = async ({ force = false } = {}) => {
+      if (busy) return
+      if (!force && document.visibilityState === 'hidden') return
+      // Nunca pisar cambios locales que están pendientes de subir o subiendo ahora mismo
+      if (hasPendingPushRef.current || pushingRef.current) return
       busy = true
       try {
         const pulled = await pullBusinessState(cloudBusinessId)
-        if (pulled.ok && pulled.state) {
+        if (pulled.ok && pulled.state && !hasPendingPushRef.current && !pushingRef.current) {
+          cloudHydratedRef.current = true
           skipNextPushRef.current = true
           setState(normalizeState(pulled.state))
           setLastSyncAt(new Date().toISOString())
@@ -354,6 +372,16 @@ export function StoreProvider({ children }) {
         busy = false
       }
     }
+
+    const scheduleRealtimePull = () => {
+      if (realtimeTimer) clearTimeout(realtimeTimer)
+      realtimeTimer = setTimeout(() => {
+        pullLatest({ force: true })
+      }, 400)
+    }
+
+    const unsubscribeRealtime = subscribeBusinessChanges(cloudBusinessId, scheduleRealtimePull)
+
     const onVisible = () => {
       if (document.visibilityState === 'visible') pullLatest()
     }
@@ -361,6 +389,8 @@ export function StoreProvider({ children }) {
     window.addEventListener('focus', pullLatest)
     const interval = setInterval(pullLatest, 30000)
     return () => {
+      if (realtimeTimer) clearTimeout(realtimeTimer)
+      unsubscribeRealtime()
       document.removeEventListener('visibilitychange', onVisible)
       window.removeEventListener('focus', pullLatest)
       clearInterval(interval)
@@ -403,7 +433,9 @@ export function StoreProvider({ children }) {
     const pulled = await pullBusinessState(res.businessId)
     setSyncing(false)
     if (pulled.ok && pulled.state) {
+      cloudHydratedRef.current = true
       skipNextPushRef.current = true
+      hasPendingPushRef.current = false
       setState(normalizeState(pulled.state))
       setUserId(res.member.id)
       try { sessionStorage.setItem(SESSION_KEY, res.member.id) } catch { /* ignore */ }
@@ -821,6 +853,7 @@ export function StoreProvider({ children }) {
           }
         : prev,
     )
+    if (cloudBusinessId) deleteCloudRecord('cash_sessions', closingId, cloudBusinessId).catch(() => {})
     showToast('Cierre de caja eliminado', 'warning')
   }
 
@@ -842,6 +875,7 @@ export function StoreProvider({ children }) {
   const deleteProduct = (id) => {
     if (!isAdminActor()) { showToast('Solo el administrador puede eliminar productos', 'warning'); return }
     setState((prev) => (prev ? { ...prev, products: prev.products.filter((p) => p.id !== id) } : prev))
+    if (cloudBusinessId) deleteCloudRecord('products', id, cloudBusinessId).catch(() => {})
     showToast('Producto eliminado', 'warning')
   }
 
@@ -985,6 +1019,7 @@ export function StoreProvider({ children }) {
   }
   const deleteDebt = (id) => {
     setState((prev) => (prev ? { ...prev, debts: prev.debts.filter((d) => d.id !== id) } : prev))
+    if (cloudBusinessId) deleteCloudRecord('debts', id, cloudBusinessId).catch(() => {})
     showToast('Registro eliminado', 'warning')
   }
 
@@ -1086,11 +1121,17 @@ export function StoreProvider({ children }) {
     showToast('Pago de nómina registrado')
   }
   const removePayroll = (userId, period) => {
+    const target = stateRef.current?.payrolls.find(
+      (p) => p.userId === userId && (p.period || p.month) === period,
+    )
     setState((prev) =>
       prev
         ? { ...prev, payrolls: prev.payrolls.filter((p) => !(p.userId === userId && (p.period || p.month) === period)) }
         : prev,
     )
+    if (cloudBusinessId && target?.id) {
+      deleteCloudRecord('payrolls', target.id, cloudBusinessId).catch(() => {})
+    }
     showToast('Registro de pago eliminado', 'warning')
   }
 

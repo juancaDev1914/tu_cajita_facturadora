@@ -35,6 +35,10 @@ export default function RegisterView({ onOpenLegal }) {
     if (!businessName.trim()) { setError('Escribe el nombre de tu negocio'); return false }
     if (!adminUser.trim() || adminUser.length < 3) { setError('El usuario debe tener al menos 3 caracteres'); return false }
     if (!adminPass || adminPass.length < 4) { setError('La contraseña debe tener al menos 4 caracteres'); return false }
+    if (cloudConfigured && adminEmail.trim() && adminPass.length < 6) {
+      setError('Para sincronizar en la nube con tu correo, la contraseña debe tener al menos 6 caracteres')
+      return false
+    }
     if (adminPass !== confirmPass) { setError('Las contraseñas no coinciden'); return false }
     if (adminEmail.trim() && !isValidEmail(adminEmail)) { setError('Escribe un correo válido'); return false }
     if (!acceptedLegal) { setError('Debes aceptar la Política de Privacidad (Ley 1581 de 2012) y los Términos y Condiciones'); return false }

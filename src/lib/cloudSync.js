@@ -90,7 +90,7 @@ export function mapCashSessionToRow(session, businessId, status = 'closed') {
     opened_by_name: String(session.openedByName || session.openedBy || ''),
     opening_cash: num(session.openingCash, 0),
     closed_at: status === 'open' ? null : isoOrNull(session.closedAt),
-    closed_by_name: session.closedByName || null,
+    closed_by_name: session.closedByName || session.closedBy || null,
     counted_cash: session.countedCash != null ? num(session.countedCash, 0) : null,
     withdrawals: num(session.withdrawals, 0),
     other_income: num(session.otherIncome, 0),
@@ -140,7 +140,7 @@ export function mapSaleToRow(sale, businessId) {
     payment_method: String(sale.paymentMethod || 'efectivo'),
     received: num(sale.received, 0),
     change_amount: num(sale.change, 0),
-    cashier_name: String(sale.cashierName || sale.userName || ''),
+    cashier_name: String(sale.cashierName || sale.cashier || sale.userName || ''),
     session_id: sale.sessionId ? toUuid(sale.sessionId) : null,
     created_at: isoOrNow(sale.date || sale.createdAt),
     paid_at: status === 'completada' ? isoOrNow(sale.paidAt || sale.date) : null,
@@ -172,13 +172,12 @@ export function mapRowToSale(row) {
 
 export function mapStockEntryToRow(entry, businessId) {
   const id = toUuid(entry.id)
+  const list = Array.isArray(entry.lines) ? entry.lines : Array.isArray(entry.items) ? entry.items : []
   const totalUnits = Math.max(
     0,
     Math.floor(
-      Number(entry.totalUnits) ||
-        (Array.isArray(entry.items)
-          ? entry.items.reduce((sum, item) => sum + (Number(item?.qty) || 0), 0)
-          : 0)
+      Number(entry.totalUnits ?? entry.units) ||
+        list.reduce((sum, item) => sum + (Number(item?.qty) || 0), 0)
     )
   )
   return {
@@ -186,8 +185,8 @@ export function mapStockEntryToRow(entry, businessId) {
     business_id: businessId,
     note: String(entry.note ?? entry.notes ?? ''),
     total_units: totalUnits,
-    total_cost: num(entry.totalCost ?? entry.total, 0),
-    created_by_name: String(entry.userName || entry.createdByName || ''),
+    total_cost: num(entry.totalCost ?? entry.cost ?? entry.total, 0),
+    created_by_name: String(entry.userName || entry.createdByName || entry.by || ''),
     created_at: isoOrNow(entry.date || entry.createdAt),
     data: { ...entry, id },
   }
@@ -195,14 +194,19 @@ export function mapStockEntryToRow(entry, businessId) {
 
 export function mapRowToStockEntry(row) {
   const base = row?.data && typeof row.data === 'object' ? row.data : {}
+  const items = Array.isArray(base.items) ? base.items : Array.isArray(base.lines) ? base.lines : []
   return {
     ...base,
     id: row.id,
     supplier: base.supplier ?? '',
     note: row.note ?? base.note ?? '',
-    totalCost: Number(row.total_cost ?? base.totalCost ?? 0),
+    units: Number(row.total_units ?? base.units ?? 0),
+    cost: Number(row.total_cost ?? base.cost ?? base.totalCost ?? 0),
+    totalCost: Number(row.total_cost ?? base.totalCost ?? base.cost ?? 0),
+    by: row.created_by_name ?? base.by ?? '',
     date: row.created_at || base.date,
-    items: Array.isArray(base.items) ? base.items : [],
+    items,
+    lines: Array.isArray(base.lines) ? base.lines : items,
   }
 }
 
@@ -427,7 +431,16 @@ export async function pullBusinessState(businessId) {
     supabase.from('payrolls').select('*').eq('business_id', businessId).order('paid_at', { ascending: false }),
   ])
 
-  if (bizRes.error) return { ok: false, error: bizRes.error.message }
+  const firstErr =
+    bizRes.error ||
+    memRes.error ||
+    prodRes.error ||
+    cashRes.error ||
+    salesRes.error ||
+    entriesRes.error ||
+    debtsRes.error ||
+    payRes.error
+  if (firstErr) return { ok: false, error: firstErr.message }
 
   const biz = bizRes.data
   const bizData = biz?.data && typeof biz.data === 'object' ? biz.data : {}
@@ -544,4 +557,63 @@ export async function pushBusinessState(businessId, state) {
 
   if (errors.length) return { ok: false, error: errors.join(' | ') }
   return { ok: true, syncedAt: new Date().toISOString() }
+}
+
+export async function deleteCloudRecord(table, id, businessId) {
+  if (!isSupabaseConfigured || !supabase || !businessId || !id) {
+    return { ok: false, error: 'Sin sesión de Supabase activa' }
+  }
+  const { error } = await supabase
+    .from(table)
+    .delete()
+    .eq('id', toUuid(id))
+    .eq('business_id', businessId)
+  if (error) return { ok: false, error: error.message }
+  return { ok: true }
+}
+
+const REALTIME_TABLES = [
+  'business_members',
+  'products',
+  'cash_sessions',
+  'sales',
+  'stock_entries',
+  'debts',
+  'payrolls',
+]
+
+/**
+ * Suscribe a cambios en tiempo real (Supabase Realtime / postgres_changes)
+ * para todas las tablas del negocio. Devuelve una función para desuscribirse.
+ */
+export function subscribeBusinessChanges(businessId, onChange) {
+  if (!isSupabaseConfigured || !supabase || !businessId || typeof onChange !== 'function') {
+    return () => {}
+  }
+
+  let channel = supabase.channel(`business-sync:${businessId}`)
+
+  channel = channel.on(
+    'postgres_changes',
+    { event: '*', schema: 'public', table: 'businesses', filter: `id=eq.${businessId}` },
+    (payload) => onChange('businesses', payload),
+  )
+
+  for (const table of REALTIME_TABLES) {
+    channel = channel.on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table, filter: `business_id=eq.${businessId}` },
+      (payload) => onChange(table, payload),
+    )
+  }
+
+  channel.subscribe()
+
+  return () => {
+    try {
+      supabase.removeChannel(channel)
+    } catch {
+      /* ignore */
+    }
+  }
 }

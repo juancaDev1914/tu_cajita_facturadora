@@ -35,25 +35,27 @@ export default function LoginView({ onOpenLegal }) {
       return
     }
 
-    // Inicio por nombre de usuario: primero local y, si tiene correo vinculado, intenta en Supabase
-    const localRes = login(input, password)
-    if (localRes.ok) {
-      setLoading(false)
-      return
-    }
+    // Inicio por nombre de usuario: si tiene correo vinculado y Supabase está configurado,
+    // priorizamos loginCloud para mantener la sincronización en tiempo real entre dispositivos.
     if (cloudConfigured) {
       const matched = (users || []).find(
         (u) => u.active && u.username?.toLowerCase() === input.toLowerCase() && u.email?.includes('@'),
       )
       if (matched) {
         const cloudRes = await loginCloud(matched.email, password)
+        if (cloudRes.ok) {
+          setLoading(false)
+          return
+        }
+        const localFallback = login(input, password)
         setLoading(false)
-        if (!cloudRes.ok) setError(cloudRes.error || localRes.error)
+        if (!localFallback.ok) setError(cloudRes.error || localFallback.error)
         return
       }
     }
+    const localRes = login(input, password)
     setLoading(false)
-    setError(localRes.error)
+    if (!localRes.ok) setError(localRes.error)
   }
 
   const handleDemo = async (user, pass) => {
