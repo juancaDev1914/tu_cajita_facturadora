@@ -9,10 +9,52 @@ import { cashDrawerIdsOf } from '../utils/cash.js'
 import { PAYROLL_PERIODS, isPeriodId } from '../utils/payroll.js'
 
 export default function SettingsView({ onOpenLegal }) {
-  const { settings, updateSettings, applyPreset, currentUser, users, setUserEmail } = useStore()
+  const {
+    settings,
+    updateSettings,
+    applyPreset,
+    currentUser,
+    users,
+    setUserEmail,
+    cloudConfigured,
+    cloudBusinessId,
+    cloudError,
+    syncing,
+    lastSyncAt,
+    syncNow,
+    loginCloud,
+    showToast,
+  } = useStore()
   const [newPay, setNewPay] = useState('')
   const [emailDraft, setEmailDraft] = useState(() => currentUser?.email || '')
   const [emailMsg, setEmailMsg] = useState('')
+  const [cloudEmail, setCloudEmail] = useState(() => currentUser?.email || '')
+  const [cloudPass, setCloudPass] = useState('')
+  const [cloudConnectErr, setCloudConnectErr] = useState('')
+  const [cloudConnecting, setCloudConnecting] = useState(false)
+
+  const handleConnectCloud = async (e) => {
+    e.preventDefault()
+    setCloudConnectErr('')
+    if (!cloudEmail.trim() || !cloudPass) {
+      setCloudConnectErr('Ingresa tu correo y contraseña de la cuenta')
+      return
+    }
+    setCloudConnecting(true)
+    const res = await loginCloud(cloudEmail.trim(), cloudPass)
+    setCloudConnecting(false)
+    if (!res.ok) {
+      setCloudConnectErr(res.error || 'No se pudo conectar con Supabase')
+      return
+    }
+    setCloudPass('')
+  }
+
+  const handleManualSync = async () => {
+    const res = await syncNow()
+    if (res.ok) showToast('Datos sincronizados con la nube ✅')
+    else showToast(res.error || 'Error al sincronizar', 'warning')
+  }
   // Medios de pago que suman al cajon fisico (configurable, con fallback a 'efectivo')
   const drawerIds = cashDrawerIdsOf(settings)
 
@@ -54,6 +96,59 @@ export default function SettingsView({ onOpenLegal }) {
         <strong>{settings.businessName || 'Sin nombre'}</strong>
       </div>
 
+      {cloudConfigured && (
+        <section className="card">
+          <h3>☁️ Sincronización en la nube (PC ↔ Teléfono)</h3>
+          {cloudBusinessId ? (
+            <>
+              <p className="autosave-note" style={{ marginTop: 0 }}>
+                ✅ Conectado en tiempo real con Supabase.
+                {lastSyncAt ? ` Última sincronización: ${new Date(lastSyncAt).toLocaleTimeString()}.` : ''}
+              </p>
+              {cloudError && <div className="alert-box warn">⚠️ {cloudError}</div>}
+              <button
+                type="button"
+                className="btn-primary"
+                onClick={handleManualSync}
+                disabled={syncing}
+              >
+                {syncing ? 'Sincronizando…' : '🔄 Sincronizar ahora'}
+              </button>
+            </>
+          ) : (
+            <form onSubmit={handleConnectCloud}>
+              <div className="alert-box warn" style={{ marginBottom: 12 }}>
+                ⚠️ Este dispositivo está trabajando solo en modo local. Inicia sesión con tu correo y contraseña para sincronizar tus datos entre PC y teléfono.
+              </div>
+              {cloudConnectErr && <div className="alert-box warn" style={{ marginBottom: 12 }}>{cloudConnectErr}</div>}
+              <div className="form-grid">
+                <label>Correo de tu cuenta
+                  <input
+                    className="input"
+                    type="email"
+                    value={cloudEmail}
+                    onChange={(e) => setCloudEmail(e.target.value)}
+                    placeholder="tucorreo@ejemplo.com"
+                  />
+                </label>
+                <label>Contraseña
+                  <input
+                    className="input"
+                    type="password"
+                    value={cloudPass}
+                    onChange={(e) => setCloudPass(e.target.value)}
+                    placeholder="••••••"
+                  />
+                </label>
+              </div>
+              <button type="submit" className="btn-primary" style={{ marginTop: 10 }} disabled={cloudConnecting}>
+                {cloudConnecting ? 'Conectando…' : '☁️ Conectar y sincronizar'}
+              </button>
+            </form>
+          )}
+        </section>
+      )}
+
       <section className="card">
         <h3>Datos del negocio (salen en el ticket)</h3>
         <div className="form-grid">
@@ -71,8 +166,9 @@ export default function SettingsView({ onOpenLegal }) {
           </label>
         </div>
         <p className="autosave-note">
-          ✅ Los cambios se guardan solos en este navegador (IndexedDB + localStorage). Usa
-          “Descargar respaldo” en la Zona de peligro para pasarlos a otro equipo.
+          {cloudBusinessId
+            ? '✅ Los cambios se guardan en este dispositivo y se sincronizan automáticamente en tiempo real con tu cuenta.'
+            : '✅ Los cambios se guardan solos en este navegador (IndexedDB + localStorage). Conecta tu cuenta arriba para sincronizar entre dispositivos.'}
         </p>
       </section>
 

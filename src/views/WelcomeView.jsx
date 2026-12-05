@@ -39,11 +39,11 @@ export default function WelcomeView({ onCreateNew, onSignIn, onOpenLegal }) {
         </div>
 
         <div className="welcome-footer">
-          <button type="button" className="btn-link" onClick={() => onOpenLegal?.('privacy')}>
+          <button type="button" className="btn-link" onClick={() => onOpenLegal?.('privacidad')}>
             Privacidad (Ley 1581)
           </button>
           <span aria-hidden="true">·</span>
-          <button type="button" className="btn-link" onClick={() => onOpenLegal?.('terms')}>
+          <button type="button" className="btn-link" onClick={() => onOpenLegal?.('terminos')}>
             Términos
           </button>
           <span aria-hidden="true">·</span>

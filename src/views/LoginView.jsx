@@ -55,7 +55,13 @@ export default function LoginView({ onOpenLegal }) {
     }
     const localRes = login(input, password)
     setLoading(false)
-    if (!localRes.ok) setError(localRes.error)
+    if (!localRes.ok) {
+      if (cloudConfigured && !(users || []).length && !isEmail) {
+        setError('En un dispositivo nuevo inicia sesión con tu correo electrónico (ej. tucorreo@ejemplo.com) y contraseña')
+      } else {
+        setError(localRes.error)
+      }
+    }
   }
 
   const handleDemo = async (user, pass) => {
